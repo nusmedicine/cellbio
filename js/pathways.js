@@ -970,13 +970,17 @@ export function createTracer(scene, camera, cell) {
       label('Inside the mitochondrion', 0, B.bottom + 0.17, 0.17);
       leftAt(label('Outer membrane', 0, -0.34, 0.14), -B.W + 0.1);
       const gap = mesh(new THREE.PlaneGeometry(1, 0.44), 0xf8dbc5, 93);   // the hole
-      const guards = [-1, 1].map(() => piece(bar(0.34, 0.28), 0x2fa7a0));
+      // Guards and signals have real shapes (see molecules.js): the guard protein Bcl-xL, and the short helix of a signal
+      // protein (Bim) that lies in the groove along the top of it. The membrane here is 0.36 thick, as 40 angstroms.
+      const PER_A = 0.009, GUARD_Y = 0.21 + 36 * PER_A;                 // the guard stands on the cytosol face of the membrane
+      const real = (name, color, order) => { const m = sliceMesh(name, color, PER_A); m.renderOrder = order; m.userData.bright(1.45); g.add(m); return m; };
+      const guards = [-1, 1].map(() => real('guard', 0x2fa7a0, 96));
       const halves = [-1, 1].map(() => piece(bar(0.2, 0.52), 0x9a2a3a));
-      const signals = [-1, 1].map(() => piece(diamond, 0xff5a3c, 0.13));
+      const signals = [-1, 1].map(() => real('signal', 0xff5a3c, 97));
       const cyt = many(10, () => piece(circle, 0xd61f45, 0.085, 0.085, 0.025));
       const HOME = cyt.map((_, k) => [-0.2 + (k % 5) * 0.33, -0.5 - Math.floor(k / 5) * 0.25]);
       const AWAY = cyt.map((_, k) => [-0.75 + (k % 4) * 0.5 + 0.1 * Math.sin(k * 3), 0.55 + Math.floor(k / 4) * 0.27]);
-      const signalLabel = label('Damage signal', 0, 0.82, 0.17), guardLabel = label('Guard protein', 0, 0.4, 0.17), halfLabel = label('Pore protein', 0, 0, 0.17);
+      const signalLabel = label('Damage signal', 0, 1.0, 0.17), guardLabel = label('Guard protein', 0, 0.5, 0.17), halfLabel = label('Pore protein', 0, 0, 0.17);
       const cytLabel = label('Cytochrome c', 0, B.bottom + 0.42, 0.17), poreLabel = label('Pore', 0.62, 0.0, 0.18);
       const ON = new THREE.Color(0x2fa7a0), OFF = new THREE.Color(0x9aa0a8);
       return { group: g, run: (t) => {
@@ -986,9 +990,9 @@ export function createTracer(scene, camera, cell) {
         [-1, 1].forEach((s, k) => {
           // each guard sits on the cytosol face of the membrane, holding a pore protein. A signal binds the guard,
           // which stays where it is but loses its grip
-          guards[k].position.set(s * 1.0, 0.35 + 0.07 * freed, 0);
-          guards[k].userData.fill.material.color.copy(ON).lerp(OFF, 0.55 * hit);
-          signals[k].position.set(s * 1.0, mixn(1.05, guards[k].position.y + 0.27, hit), 0);
+          guards[k].position.set(s * 1.0, GUARD_Y + 0.07 * freed, 0);
+          guards[k].userData.tint.copy(ON).lerp(OFF, 0.55 * hit);
+          signals[k].position.set(s * 1.0, guards[k].position.y + 0.5 * (1 - hit), 0);   // down into the groove, where it really binds
           signals[k].visible = t > 0.02;
           // the pore proteins never leave the membrane: they slide along within it until they meet
           halves[k].position.set(s * mixn(1.0, 0.2, joined), 0, 0);
@@ -1021,7 +1025,8 @@ export function createTracer(scene, camera, cell) {
       hub.visible = false;                                             // the real hub is made by the inner ends of the arms
       const arms = many(N, () => { const m = sliceMesh('apaf', 0x3f8fb5, PER_A); m.renderOrder = 96; m.userData.bright(1.45); g.add(m); return m; });
       const cyt = many(N, () => piece(circle, 0xd61f45, 0.085, 0.085, 0.025));
-      const casp = many(2, () => piece(triangle, 0x9aa0a8, 0.17));
+      // the caspases have the real shape of caspase-9, and meet on the hub as the pair it works as (see molecules.js)
+      const casp = ['caspaseA', 'caspaseB'].map((name) => { const m = sliceMesh(name, 0x9aa0a8, PER_A); m.renderOrder = 97; m.userData.bright(1.45); g.add(m); return m; });
       const flash = mesh(circle, 0xfff06a, 94);
       // before they join, the arms stand apart in a loose ring, each turned a little out of line
       const FREE = arms.map((_, k) => { const a = (k / N) * Math.PI * 2 + 0.2 + 0.12 * Math.sin(k * 2.1); return [Math.cos(a) * 1.02, Math.sin(a) * 0.9, a - Math.PI / 2 + 0.5 * Math.sin(k * 1.7 + 1)]; });
@@ -1041,9 +1046,9 @@ export function createTracer(scene, camera, cell) {
         });
         casp.forEach((m, k) => {
           const s = k ? 1 : -1, dock = ease(seg(t, 0.72 + 0.04 * k, 0.82 + 0.04 * k)), on = seg(lit, 0.3 * k, 0.5 + 0.3 * k), leave = ease(seg(t, 0.95, 1));
-          m.position.set(mixn(s * 1.2, AT[0] + s * 0.1, dock) + s * 0.95 * leave, mixn(-0.85, AT[1], dock) - 0.8 * leave, 0);
-          m.rotation.z = Math.PI / 2 + s * 0.4 + 2.5 * on;
-          m.userData.fill.material.color.copy(OFF).lerp(ON, on);
+          m.position.set(mixn(s * 1.2, AT[0], dock) + 0.95 * leave, mixn(-0.85, AT[1], dock) - 0.8 * leave, 0);   // they leave together, as a pair
+          m.rotation.z = s * 0.9 * (1 - dock);
+          m.userData.tint.copy(OFF).lerp(ON, on);
           m.scale.setScalar(1 + 0.3 * Math.sin(Math.PI * on));
         });
         const burst = Math.sin(Math.PI * seg(t, 0.8, 0.97));

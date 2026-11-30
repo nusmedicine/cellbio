@@ -241,6 +241,7 @@ def build(folder):
         out[s['name']] = pics
     out.update(receptor(folder))
     out.update(apoptosome(folder))
+    out.update(apoptosis_parts(folder))
     return out
 
 
@@ -260,6 +261,38 @@ def apoptosome(folder):
     mine = cyts[np.argmin(np.linalg.norm(cyts - cents[0], axis=1))]
     print('apoptosome: arm centre %.0f A from the axis; arm spans x %.0f..%.0f y %.0f..%.0f; its cytochrome c at' % (np.linalg.norm(cents[0] - centre), arm[:, 0].min(), arm[:, 0].max(), arm[:, 1].min(), arm[:, 1].max()), np.round((mine - cents[0]) @ M), '; whole wheel radius %.0f' % np.linalg.norm((a['xyz'] - centre) - np.outer((a['xyz'] - centre) @ z, z), axis=1).max())
     return {'apaf': [layers(arm, 0, whole=True)]}
+
+
+def apoptosis_parts(folder):
+    """Caspase-9 as the pair it works as, and a guard protein (Bcl-xL) with a signal protein's helix (Bim) in its groove."""
+    out = {}
+    # the two caspases of a working pair, each drawn where it sits in the pair: x runs from one to the other
+    a = load(folder, '1JXQ', 'AB')
+    ca, cb = a['xyz'][a['chain'] == 'A'].mean(0), a['xyz'][a['chain'] == 'B'].mean(0)
+    mid = (ca + cb) / 2
+    x = unit(cb - ca)
+    rest = (a['xyz'] - mid) - np.outer((a['xyz'] - mid) @ x, x)
+    w, e = np.linalg.eigh(np.cov(rest.T))
+    y = unit(e[:, -1] - (e[:, -1] @ x) * x)
+    M = np.stack([x, y, np.cross(x, y)], axis=1)
+    p = (a['xyz'] - mid) @ M
+    print('caspase pair: centres %.0f A apart; spans x %.0f..%.0f y %.0f..%.0f' % (np.linalg.norm(cb - ca), p[:, 0].min(), p[:, 0].max(), p[:, 1].min(), p[:, 1].max()))
+    out['caspaseA'] = [layers(p[a['chain'] == 'A'], 0, whole=True)]
+    out['caspaseB'] = [layers(p[a['chain'] == 'B'], 0, whole=True)]
+    # the guard, with the signal's helix lying along the top of it
+    b = load(folder, '3FDL', 'AB')
+    G, S_ = b['chain'] == 'A', b['chain'] == 'B'
+    gc = b['xyz'][G].mean(0)
+    y = unit(b['xyz'][S_].mean(0) - gc)
+    sig = b['xyz'][S_] - b['xyz'][S_].mean(0)
+    w, e = np.linalg.eigh(np.cov(sig.T))
+    x = unit(e[:, -1] - (e[:, -1] @ y) * y)
+    M = np.stack([x, y, np.cross(x, y)], axis=1)
+    q = (b['xyz'] - gc) @ M
+    print('guard spans x %.0f..%.0f y %.0f..%.0f; signal helix x %.0f..%.0f y %.0f..%.0f' % (q[G, 0].min(), q[G, 0].max(), q[G, 1].min(), q[G, 1].max(), q[S_, 0].min(), q[S_, 0].max(), q[S_, 1].min(), q[S_, 1].max()))
+    out['guard'] = [layers(q[G], 0, whole=True)]
+    out['signal'] = [layers(q[S_], 0, whole=True)]
+    return out
 
 
 LIFT = 46.0   # the G protein hangs far below the membrane: its picture is centred this far down
@@ -317,7 +350,7 @@ if __name__ == '__main__':
         for name, states in pics.items():
             b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
-            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), ['3JBT'] if name == 'apaf' else ['2RH1', '3SN6']))
+            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL']}.get(name, ['2RH1', '3SN6'])))
             blobs.append(b)
             off += len(b)
         h = json.dumps(dict(px=PX, full=1.5, lift=LIFT, slices=head)).encode()
