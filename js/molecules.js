@@ -40,7 +40,8 @@ export function moleculeGeometry(name, scale = ANGSTROM) {
 // carriers GLUT3 open outwards, GLUT1 open inwards), 3WGV and 2ZXE (sodium-potassium pump with sodium, with potassium),
 // 7WMV and 7SLA (SGLT1, open outwards and inwards), 2RH1 and 3SN6 (the adrenaline receptor at rest, and active with
 // its G protein), 3JBT (one arm of the apoptosome, seen whole along the wheel's axis),
-// 3J7R (a ribosome making a protein on the ER membrane, and the channel under it, Sec61).
+// 3J7R (a ribosome making a protein on the ER membrane, and the channel under it, Sec61), 4HNA (a tubulin pair and a
+// kinesin head bound to it), 1SFC (the SNARE bundle: the strand from the vesicle, and the three from the membrane).
 const sbuf = await (await fetch('data/slices.bin')).arrayBuffer();
 const sLen = new Uint32Array(sbuf, 0, 1)[0];
 const sHead = JSON.parse(new TextDecoder().decode(new Uint8Array(sbuf, 4, sLen)));
@@ -59,7 +60,7 @@ export function sliceMesh(name, color, perAngstrom) {
   // rest of the protein shows in darker tones, darker the further back it is, so a pore reads as a passage with a back wall.
   // In the pictures: red is the cut face, green how much protein lies behind each point, blue how near the viewer it comes.
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false,
+    transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,     // (both faces, so a shape can be mirrored)
     uniforms: { a: { value: tex(0) }, b: { value: tex(1) }, t: { value: 0 }, fade: { value: 1 }, bright: { value: 1 }, fill: { value: new THREE.Color(color) }, edge: { value: new THREE.Color(0x0d1b26) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D a, b; uniform float t, fade, bright; uniform vec3 fill, edge; varying vec2 vUv;

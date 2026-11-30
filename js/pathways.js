@@ -18,7 +18,7 @@ const SECONDS = {
   gene: [5.0, 4.5, 10.0],
   endocytosis: [6.0, 6.5, 7.5, 7.0, 5.0, 4.2],
   atp: [4.2, 4.4, 5.0, 9.0, 8.0, 9.0],
-  trafficking: [3.2, 4.0, 3.8, 8.0, 12.0, 11.0, 5.0],
+  trafficking: [3.2, 4.0, 3.8, 8.0, 24.0, 11.0, 5.0],
   rtk: [8.0, 8.0, 9.0, 8.0, 9.0, 10.0, 8.0],
   steroid: [7.0, 8.0, 7.0, 8.0, 10.0],
   mitosis: MITOSIS_SECONDS,
@@ -1318,7 +1318,96 @@ export function createTracer(scene, camera, cell) {
         T.amino.visible = T.amino2.visible = i === 4 && cut > 0.6;
       } };
     })();
-    return { pore, wheel, quality };
+    // ---- secretion, close up (1): a motor protein walks a vesicle along a microtubule.
+    // Tubulin and the kinesin heads have real shapes, from a structure of a kinesin head on a tubulin pair (see
+    // molecules.js). One row of the microtubule's tubulin pairs is shown, 82 angstroms from one pair to the next.
+    const kinesin = (() => {
+      const { g, B, mesh, plate, label, leftAt } = start(marks.kinMag);
+      plate(B.top - B.bottom, 0xf4e3cf, 90, (B.top + B.bottom) / 2);   // cytosol
+      g.add(frameLines(B));
+      const PER = 0.005, STEP = 82 * PER, TRACK = -0.62, SITE = [9 * PER, 40 * PER], STEPS = 6;
+      const real = (name, color, order) => { const m = sliceMesh(name, color, PER); m.renderOrder = order; m.userData.bright(1.45); g.add(m); return m; };
+      for (let k = -4; k <= 4; k++) real('tubulin', 0x5fae6b, 95).position.set(k * STEP, TRACK, 0);
+      const heads = [0, 1].map(() => real('kinesinHead', 0xe08a1e, 97));
+      const cords = band(3, 0x7a4a12, 96);                             // the two necks and the stalk
+      g.add(cords);
+      const VES = 0.4, vesicle = new THREE.Group();
+      g.add(vesicle);
+      for (const [r, color, order] of [[VES + 0.02, 0x0d1b26, 93], [VES, 0xe98363, 93.2], [VES - 0.07, 0xfbe6da, 93.4]]) mesh(circle, color, order, vesicle).scale.setScalar(r);
+      [[-0.14, 0.08], [0.13, 0.12], [0.02, -0.15]].forEach(([x, y]) => { const c = mesh(circle, 0xff2d9a, 93.6, vesicle); c.scale.setScalar(0.07); c.position.set(x, y, 0); });
+      const vesLabel = label('Vesicle', 0, 0, 0.16);
+      const motor = label('Motor protein (kinesin)', 0, 0, 0.15);
+      leftAt(label('Microtubule', 0, TRACK - 0.26, 0.15), -B.W + 0.12);
+      label('Towards the plasma membrane', B.W - 0.95, TRACK - 0.26, 0.14);
+      const way = band(3, 0x1f1e1b, 96);                               // an arrow under those words
+      way.userData.set(0, B.W - 1.72, TRACK - 0.4, 0, B.W - 0.2, TRACK - 0.4, 0, 0.016);
+      way.userData.set(1, B.W - 0.2, TRACK - 0.4, 0, B.W - 0.3, TRACK - 0.34, 0, 0.016);
+      way.userData.set(2, B.W - 0.2, TRACK - 0.4, 0, B.W - 0.3, TRACK - 0.46, 0, 0.016);
+      g.add(way);
+      label('One ATP is used for every step', 0, B.bottom + 0.14, 0.15);
+      return { group: g, run: (t) => {
+        // the heads take turns: the one behind lets go, swings past the other and binds two places further on
+        const p = Math.min(t * STEPS, STEPS - 0.0001), j = Math.floor(p), f = ease(p - j);
+        const at = [-3 + 2 * Math.ceil(j / 2) + (j % 2 === 0 ? 2 * f : 0), -2 + 2 * Math.floor(j / 2) + (j % 2 === 1 ? 2 * f : 0)];
+        heads.forEach((m, k) => {
+          const moving = (j % 2) === k, lift = moving ? Math.sin(Math.PI * f) : 0;
+          m.position.set(at[k] * STEP + SITE[0], TRACK + SITE[1] + 0.2 * lift, 0);
+          m.rotation.z = -0.5 * lift;
+          m.renderOrder = moving ? 98 : 97;
+        });
+        const jx = (heads[0].position.x + heads[1].position.x) / 2, jy = TRACK + SITE[1] + 0.42;
+        heads.forEach((m, k) => cords.userData.set(k, m.position.x, m.position.y + 0.08, 0, jx, jy, 0, 0.03));
+        vesicle.position.set(jx, jy + 0.22 + VES, 0);
+        cords.userData.set(2, jx, jy, 0, jx, jy + 0.24, 0, 0.04);
+        vesLabel.position.set(jx - VES - 0.36, jy + 0.22 + VES, 0);
+        vesLabel.visible = jx - VES - 0.36 - vesLabel.scale.x / 2 > -B.W + 0.05;
+        motor.position.set(jx + 0.95, jy - 0.05, 0);
+        motor.visible = jx + 0.95 + motor.scale.x / 2 < B.W - 0.05;
+      } };
+    })();
+    // ---- secretion, close up (2): SNARE proteins zip together and pull the vesicle on to the plasma membrane.
+    // The strands have their real shapes, from the structure of the finished bundle: one strand comes from the
+    // vesicle and three lie ready on the plasma membrane. A pair of bundles is shown, one each side of the meeting point.
+    const snare = (() => {
+      const { g, B, mesh, plate, label, leftAt } = start(marks.snareMag);
+      const PER = 0.0075, HALF = 20 * PER, PM = -0.72, RV = 1.55, LEN = 62 * PER, IN = 0.1;
+      plate(B.top - (PM - HALF), 0xf4e3cf, 90, (B.top + PM - HALF) / 2);                 // cytosol
+      plate(PM - HALF - B.bottom, 0xdcebf5, 90, (PM - HALF + B.bottom) / 2);             // outside the cell
+      plate(HALF * 2, 0xf3c3ad, 91, PM);                                                  // the plasma membrane
+      plate(0.05, 0xd4583a, 92, PM + HALF); plate(0.05, 0xd4583a, 92, PM - HALF);
+      g.add(frameLines(B));
+      // the underside of the vesicle: its membrane, and what it holds
+      const ves = new THREE.Group();
+      g.add(ves);
+      const A0 = -Math.PI / 2 - 1.02, SPAN = 2.04;
+      const arc = (r0, r1, color, order) => mesh(new THREE.RingGeometry(r0, r1, 72, 1, A0, SPAN), color, order, ves);
+      const inside = new THREE.Shape();
+      inside.absarc(0, 0, RV - HALF * 2, A0, A0 + SPAN, false);
+      mesh(new THREE.ShapeGeometry(inside, 48), 0xfbe6da, 91, ves);
+      arc(RV - HALF * 2, RV, 0xf3c3ad, 91.5); arc(RV - 0.025, RV + 0.025, 0xd4583a, 92); arc(RV - HALF * 2 - 0.025, RV - HALF * 2 + 0.025, 0xd4583a, 92);
+      [[-0.3, 0.42], [0.25, 0.5], [0, 0.3]].forEach(([x, y]) => { const c = mesh(circle, 0xff2d9a, 92.5, ves); c.scale.setScalar(0.08); c.position.set(x, -RV + y + HALF * 2, 0); });
+      const real = (name, color, order) => { const m = sliceMesh(name, color, PER); m.renderOrder = order; m.userData.bright(1.45); g.add(m); return m; };
+      const lower = [-1, 1].map((s) => { const m = real('snareT', 0xd9822b, 96); m.scale.x = -s; return m; });
+      const upper = [-1, 1].map((s) => { const m = real('snareV', 0x2e9d8f, 97); m.scale.x = -s; return m; });
+      const REST = PM + HALF + 0.03 + 18 * PER;                           // how high the strands on the membrane lie
+      label('Vesicle', 0, B.top - 0.42, 0.16);
+      leftAt(label('Plasma membrane', 0, PM, 0.13), -B.W + 0.1);
+      leftAt(label('Outside the cell', 0, B.bottom + 0.14, 0.14), -B.W + 0.1);
+      const before = label('SNARE proteins: one strand on the vesicle, three on the membrane', 0, B.top - 0.14, 0.13);
+      const after = label('The strands zip together and pull the membranes close', 0, B.top - 0.14, 0.14);
+      return { group: g, run: (t) => {
+        const zip = ease(seg(t, 0.25, 0.85)), tilt = mixn(0.55, 0, zip);
+        const pivotY = mixn(REST + 0.5, REST, zip);                      // where each vesicle strand is anchored
+        ves.position.set(0, pivotY + 0.1 + RV, 0);
+        [-1, 1].forEach((s, k) => {
+          lower[k].position.set(s * (IN + LEN), REST, 0);
+          upper[k].position.set(s * (IN + LEN * Math.cos(tilt)), pivotY + LEN * Math.sin(tilt), 0);
+          upper[k].rotation.z = s * tilt;
+        });
+        before.visible = zip < 0.5; after.visible = zip >= 0.5;
+      } };
+    })();
+    return { pore, wheel, quality, kinesin, snare };
   };
   const apoViewsMade = apoptosisViews();
   const ldl = membraneView(marks.ldlMag, {
@@ -2540,7 +2629,7 @@ export function createTracer(scene, camera, cell) {
       // the enzyme and a protein that will be secreted travel side by side until the Golgi sorts them
       // rings mark where each protein is bound: bold at the start and when the enzyme arrives, faint in between,
       // and put away while a magnified view is open
-      const panel = i === 3 || (i === 4 && t >= marks.exoMag.at) || (i === 5 && t >= open);
+      const panel = i === 3 || i === 4 || (i === 5 && t >= open);   // stage 5 has a magnified view open throughout
       if (!panel) {
         const pulse = 1 + 0.12 * Math.sin(performance.now() / 260);
         show(T.dest[0], marks.LYS2, i === 0 || i === 6 ? pulse : 1).quaternion.copy(camera.quaternion);
@@ -2571,15 +2660,21 @@ export function createTracer(scene, camera, cell) {
       } else if (i === 3) {
         // magnified for the whole stage: receptors bind the tagged enzymes, then a coated vesicle buds from the Golgi membrane
         if (t < 0.45) sort.run(0, t / 0.45); else sort.run(1, (t - 0.45) / 0.55);
-      } else if (i === 4 && t < marks.exoMag.at) {
+      } else if (i === 4 && t < marks.kinEnd) {
         // a secretory vesicle buds from the Golgi, and a motor protein walks it along a microtubule, one foot passing the other
-        const u = ease(t / marks.exoMag.at), s = u * 12;
+        // (the first close-up shows this walk; see `kinesin` among the views)
+        const u = ease(t / marks.kinEnd), s = u * 12;
         c[4].a.getPoint(u, tmp).addScaledVector(camUp, 0.3);
         show(T.smallVesicle, tmp, 0.38 * Math.min(u * 6, 1));
         show(T.protein, tmp, 0.75);
         show(T.foot[0], c[4].a.getPoint(Math.min((Math.floor((s + 1) / 2) * 2) / 12, 1), tmp2), 0.045);
         show(T.foot[1], c[4].a.getPoint(Math.min((Math.floor(s / 2) * 2 + 1) / 12, 1), tmp2), 0.045);
         show(T.trackMark, c[4].a.getPoint(0.3, tmp2), 0.02);
+      } else if (i === 4 && t < marks.exoMag.at) {
+        // the second close-up: SNARE proteins pull the vesicle on to the membrane. In the cell, the vesicle waits there
+        c[4].a.getPoint(1, tmp).addScaledVector(camUp, 0.3);
+        show(T.smallVesicle, tmp, 0.38);
+        show(T.protein, tmp, 0.75);
       } else if (i === 4) {
         exo.exo(seg(t, marks.exoMag.at, 1));   // magnified to the end of the stage: the vesicle docks, fuses and opens
       } else if (i === 5 && t < open) {
@@ -2619,6 +2714,9 @@ export function createTracer(scene, camera, cell) {
     ribo.group.visible = id === 'gene' && step === 2;
     exo.group.visible = id === 'trafficking' && step === 4 && t >= marks.exoMag.at;
     track.visible = id === 'trafficking' && step === 4 && t < marks.exoMag.at;
+    const secreting = id === 'trafficking' && step === 4;
+    apoViewsMade.kinesin.group.visible = secreting && t < marks.kinEnd;
+    apoViewsMade.snare.group.visible = secreting && t >= marks.kinEnd && t < marks.exoMag.at;
     // each flat view grows out of the real spot when it opens
     link.visible = false;
     const grow = (from) => ease(seg(t, from, from + 0.07));
@@ -2637,13 +2735,17 @@ export function createTracer(scene, camera, cell) {
     apoViewsMade.pore.group.visible = id === 'apoptosis' && step === 1;
     apoViewsMade.wheel.group.visible = id === 'apoptosis' && step === 2;
     zoom(apoViewsMade.pore, marks.apoPore, grow(0));
+    zoom(apoViewsMade.kinesin, marks.kinMag, grow(0));
+    zoom(apoViewsMade.snare, marks.snareMag, grow(marks.kinEnd));
+    if (apoViewsMade.kinesin.group.visible) apoViewsMade.kinesin.run(t / marks.kinEnd);
+    if (apoViewsMade.snare.group.visible) apoViewsMade.snare.run(seg(t, marks.kinEnd, marks.exoMag.at));
     zoom(apoViewsMade.wheel, marks.apoWheel, grow(0));
     if (apoViewsMade.pore.group.visible) apoViewsMade.pore.run(t);
     if (apoViewsMade.wheel.group.visible) apoViewsMade.wheel.run(t);
     apoViewsMade.quality.group.visible = QUALITY_PANEL && id === 'quality';
     zoom(apoViewsMade.quality, marks.qualMag, step === 0 ? grow(0) : 1);
     if (apoViewsMade.quality.group.visible) apoViewsMade.quality.run(step, t);
-    if (!MAGNIFIED) { for (const v of [ldl, sort, ribo, exo, sigPanel, transPanel, crossPanel, apoViewsMade.pore, apoViewsMade.wheel, apoViewsMade.quality]) v.group.visible = false; link.visible = false; }
+    if (!MAGNIFIED) { for (const v of [ldl, sort, ribo, exo, sigPanel, transPanel, crossPanel, apoViewsMade.pore, apoViewsMade.wheel, apoViewsMade.quality, apoViewsMade.kinesin, apoViewsMade.snare]) v.group.visible = false; link.visible = false; }
     // while a flat magnified view is open, the dotted routes and the structure labels behind it are put away
     // (held back while the detailed cell is still on screen: see the lead-in in main.js)
     division.group.visible = id === 'mitosis' && !api.holdCells;
@@ -2652,7 +2754,7 @@ export function createTracer(scene, camera, cell) {
     autophagy.group.visible = id === 'autophagy';
     quality.group.visible = id === 'quality' && !QUALITY_PANEL;
     for (const d of [division, meiosis, apoptosis, autophagy, quality]) if (!d.group.visible) for (const m of Object.values(d.markers)) m.visible = false;   // no tags for a cell that is put away
-    api.panelOpen = magnified || transPanel.group.visible || division.group.visible || meiosis.group.visible || apoptosis.group.visible || autophagy.group.visible || quality.group.visible || apoViewsMade.quality.group.visible || ldl.group.visible || sort.group.visible || ribo.group.visible || exo.group.visible || sigPanel.group.visible;
+    api.panelOpen = magnified || transPanel.group.visible || division.group.visible || meiosis.group.visible || apoptosis.group.visible || autophagy.group.visible || quality.group.visible || apoViewsMade.quality.group.visible || ldl.group.visible || sort.group.visible || ribo.group.visible || exo.group.visible || sigPanel.group.visible || apoViewsMade.kinesin.group.visible || apoViewsMade.snare.group.visible;
     if (trails[id] && trails[id][step]) trails[id][step].forEach((l) => { l.visible = false; });   // lasting trails have replaced the dotted routes
     if (magnified) {
       magT.chainLabel.visible = magT.chainArrows.visible = step === 4;

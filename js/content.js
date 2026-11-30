@@ -378,7 +378,7 @@ export const PATHWAYS = [
       },
       {
         label: 'Secreted',
-        caption: 'A secretory vesicle carrying the untagged protein buds from the Golgi, and a motor protein walks it along a microtubule to the plasma membrane. In the magnified view the vesicle docks, its membrane joins the plasma membrane, and it opens to release the protein outside the cell. This is exocytosis.',
+        caption: 'A secretory vesicle carrying the untagged protein buds from the Golgi. Three magnified views follow. First, a motor protein walks the vesicle along a microtubule to the plasma membrane, one head passing the other. Second, SNARE proteins on the vesicle and on the membrane zip together and pull the two close. Third, the two membranes join and the vesicle opens to release the protein outside the cell. This is exocytosis.',
         detail: 'Kinesin motors use ATP to walk along microtubules. SNARE proteins on the vesicle and the plasma membrane pair up and pull the two membranes together until they fuse.',
         highlight: ['golgi', 'vesicles', 'cytoskeleton', 'membrane'],
       },

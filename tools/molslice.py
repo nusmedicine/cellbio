@@ -243,6 +243,7 @@ def build(folder):
     out.update(apoptosome(folder))
     out.update(apoptosis_parts(folder))
     out.update(ribosome_on_er(folder))
+    out.update(secretion_parts(folder))
     return out
 
 
@@ -355,6 +356,42 @@ def ribosome_on_er(folder):
     return out
 
 
+def secretion_parts(folder):
+    """For the close-ups of secretion: a tubulin pair with a kinesin head on it, and the SNARE bundle as its two sides."""
+    out = {}
+    # tubulin and kinesin, from a structure of a kinesin head bound to a tubulin pair. x runs along the microtubule
+    # towards its plus end (alpha to beta); the kinesin is on top. Each is drawn about its own middle.
+    a = load(folder, '4HNA', 'ABK')
+    T, K = np.isin(a['chain'], ['A', 'B']), a['chain'] == 'K'
+    ca, cb = a['xyz'][a['chain'] == 'A'].mean(0), a['xyz'][a['chain'] == 'B'].mean(0)
+    x = unit(cb - ca)
+    tc, kc = a['xyz'][T].mean(0), a['xyz'][K].mean(0)
+    y = unit((kc - tc) - ((kc - tc) @ x) * x)
+    M = np.stack([x, y, np.cross(x, y)], axis=1)
+    t, k = (a['xyz'][T] - tc) @ M, (a['xyz'][K] - kc) @ M
+    off = (kc - tc) @ M
+    print('tubulin pair: %.0f A between its halves, spans x %.0f..%.0f y %.0f..%.0f; kinesin head spans x %.0f..%.0f y %.0f..%.0f, its middle at' % (np.linalg.norm(cb - ca), t[:, 0].min(), t[:, 0].max(), t[:, 1].min(), t[:, 1].max(), k[:, 0].min(), k[:, 0].max(), k[:, 1].min(), k[:, 1].max()), np.round(off))
+    out['tubulin'] = [layers(t, 0, whole=True)]
+    out['kinesinHead'] = [layers(k, 0, whole=True)]
+    META['kinesinHead'] = dict(dx=float(off[0]), dy=float(off[1]))
+    # the SNARE bundle: x along it, towards the ends that are anchored in the membranes; the strand from the vesicle on top
+    b = load(folder, '1SFC', 'ABCD')
+    V, Tm = b['chain'] == 'A', np.isin(b['chain'], ['B', 'C', 'D'])
+    syn = b['chain'] == 'B'
+    order = np.argsort(b['seq'][syn])
+    pts = b['xyz'][syn][order]
+    x = unit(pts[-80:].mean(0) - pts[:80].mean(0))
+    c = b['xyz'].mean(0)
+    up = b['xyz'][V].mean(0) - b['xyz'][Tm].mean(0)
+    y = unit(up - (up @ x) * x)
+    M = np.stack([x, y, np.cross(x, y)], axis=1)
+    q = (b['xyz'] - c) @ M
+    print('SNARE bundle spans x %.0f..%.0f; vesicle strand y %.0f..%.0f; membrane strands y %.0f..%.0f' % (q[:, 0].min(), q[:, 0].max(), q[V, 1].min(), q[V, 1].max(), q[Tm, 1].min(), q[Tm, 1].max()))
+    out['snareV'] = [layers(q[V], 0, whole=True)]
+    out['snareT'] = [layers(q[Tm], 0, whole=True)]
+    return out
+
+
 LIFT = 46.0   # the G protein hangs far below the membrane: its picture is centred this far down
 
 
@@ -412,7 +449,7 @@ if __name__ == '__main__':
         for name, states in pics.items():
             b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
-            head[name] = dict(states=len(states), w=int(states[0].shape[1]), h=int(states[0].shape[0]), **META.get(name, {}), at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL'], 'bax': ['4BDU'], 'cytc': ['3ZCF'], 'ribosomeCut': ['3J7R'], 'sec61': ['3J7R']}.get(name, ['2RH1', '3SN6'])))
+            head[name] = dict(states=len(states), w=int(states[0].shape[1]), h=int(states[0].shape[0]), **META.get(name, {}), at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL'], 'bax': ['4BDU'], 'cytc': ['3ZCF'], 'ribosomeCut': ['3J7R'], 'sec61': ['3J7R'], 'tubulin': ['4HNA'], 'kinesinHead': ['4HNA'], 'snareV': ['1SFC'], 'snareT': ['1SFC']}.get(name, ['2RH1', '3SN6'])))
             blobs.append(b)
             off += len(b)
         h = json.dumps(dict(px=PX, full=1.5, lift=LIFT, slices=head)).encode()
