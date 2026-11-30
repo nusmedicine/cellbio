@@ -1013,13 +1013,18 @@ export function createTracer(scene, camera, cell) {
       const { g, B, mesh, plate, label, piece } = start(marks.apoWheel);
       plate(B.top - B.bottom, 0xf4e3cf, 90, (B.top + B.bottom) / 2);   // cytosol
       g.add(frameLines(B));
-      const N = 7, RING = 0.46, AT = [0, 0.02];
+      // The arms have the real shape of the adaptor protein (Apaf-1) as it sits in the wheel, seen along the wheel's axis
+      // (see molecules.js). Sizes and places are those of the real apoptosome: each arm's middle is 87 angstroms from the
+      // axis, and its cytochrome c sits 30 angstroms further out.
+      const PER_A = 0.006, N = 7, RING = 87 * PER_A, AT = [0, 0.02], CYT = [-5 * PER_A, 30 * PER_A];
       const hub = piece(circle, 0x2f6f8f, 0.2);
-      const arms = many(N, () => piece(bar(0.19, 0.5), 0x3f8fb5));
-      const cyt = many(N, () => piece(circle, 0xd61f45, 0.095, 0.095, 0.025));
+      hub.visible = false;                                             // the real hub is made by the inner ends of the arms
+      const arms = many(N, () => { const m = sliceMesh('apaf', 0x3f8fb5, PER_A); m.renderOrder = 96; m.userData.bright(1.45); g.add(m); return m; });
+      const cyt = many(N, () => piece(circle, 0xd61f45, 0.085, 0.085, 0.025));
       const casp = many(2, () => piece(triangle, 0x9aa0a8, 0.17));
       const flash = mesh(circle, 0xfff06a, 94);
-      const FREE = arms.map((_, k) => { const a = k * 0.9 + 0.5; return [Math.cos(a) * (0.9 + 0.1 * (k % 3)), Math.sin(a) * (0.62 + 0.08 * (k % 2)), k * 1.3]; });
+      // before they join, the arms stand apart in a loose ring, each turned a little out of line
+      const FREE = arms.map((_, k) => { const a = (k / N) * Math.PI * 2 + 0.2 + 0.12 * Math.sin(k * 2.1); return [Math.cos(a) * 1.02, Math.sin(a) * 0.9, a - Math.PI / 2 + 0.5 * Math.sin(k * 1.7 + 1)]; });
       const adaptorLabel = label('Adaptor proteins take up cytochrome c', 0, B.top - 0.18, 0.155), wheelLabel = label('Apoptosome', 0, B.top - 0.2, 0.2);
       const offLabel = label('Caspases: switched off', 0, B.bottom + 0.18, 0.17), onLabel = label('Caspases: switched on', 0, B.bottom + 0.18, 0.17);
       const OFF = new THREE.Color(0x9aa0a8), ON = new THREE.Color(0xff9a1f);
@@ -1030,12 +1035,10 @@ export function createTracer(scene, camera, cell) {
           m.position.set(mixn(FREE[k][0], AT[0] + Math.cos(a) * RING, made), mixn(FREE[k][1], AT[1] + Math.sin(a) * RING, made), 0);
           m.rotation.z = turn;
           // its cytochrome c arrives from the edge of the view and sits on the outer end
-          const ex = m.position.x - Math.sin(turn) * 0.34, ey = m.position.y + Math.cos(turn) * 0.34;
+          const ex = m.position.x + Math.cos(turn) * CYT[0] - Math.sin(turn) * CYT[1], ey = m.position.y + Math.sin(turn) * CYT[0] + Math.cos(turn) * CYT[1];
           cyt[k].position.set(mixn(ex * 2.3, ex, bound), mixn(ey * 2.3 + 0.3, ey, bound), 0);
           cyt[k].visible = Math.abs(cyt[k].position.x) < B.W - 0.1 && cyt[k].position.y < B.top - 0.1 && cyt[k].position.y > B.bottom + 0.1;
         });
-        hub.position.set(AT[0], AT[1], 0);
-        hub.scale.setScalar(Math.max(made, 0.001));
         casp.forEach((m, k) => {
           const s = k ? 1 : -1, dock = ease(seg(t, 0.72 + 0.04 * k, 0.82 + 0.04 * k)), on = seg(lit, 0.3 * k, 0.5 + 0.3 * k), leave = ease(seg(t, 0.95, 1));
           m.position.set(mixn(s * 1.2, AT[0] + s * 0.1, dock) + s * 0.95 * leave, mixn(-0.85, AT[1], dock) - 0.8 * leave, 0);

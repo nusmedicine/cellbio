@@ -39,7 +39,7 @@ export function moleculeGeometry(name, scale = ANGSTROM) {
 // Sources: 5VB2 and 5VB8 (sodium channel NavAb, shut and open; bacterial), 4CSK (aquaporin-1), 4ZWC and 4PYP (glucose
 // carriers GLUT3 open outwards, GLUT1 open inwards), 3WGV and 2ZXE (sodium-potassium pump with sodium, with potassium),
 // 7WMV and 7SLA (SGLT1, open outwards and inwards), 2RH1 and 3SN6 (the adrenaline receptor at rest, and active with
-// its G protein).
+// its G protein), 3JBT (one arm of the apoptosome, seen whole along the wheel's axis).
 const sbuf = await (await fetch('data/slices.bin')).arrayBuffer();
 const sLen = new Uint32Array(sbuf, 0, 1)[0];
 const sHead = JSON.parse(new TextDecoder().decode(new Uint8Array(sbuf, 4, sLen)));
@@ -59,15 +59,15 @@ export function sliceMesh(name, color, perAngstrom) {
   // In the pictures: red is the cut face, green how much protein lies behind each point, blue how near the viewer it comes.
   const material = new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { a: { value: tex(0) }, b: { value: tex(1) }, t: { value: 0 }, fade: { value: 1 }, fill: { value: new THREE.Color(color) }, edge: { value: new THREE.Color(0x0d1b26) } },
+    uniforms: { a: { value: tex(0) }, b: { value: tex(1) }, t: { value: 0 }, fade: { value: 1 }, bright: { value: 1 }, fill: { value: new THREE.Color(color) }, edge: { value: new THREE.Color(0x0d1b26) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D a, b; uniform float t, fade; uniform vec3 fill, edge; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D a, b; uniform float t, fade, bright; uniform vec3 fill, edge; varying vec2 vUv;
       void main() {
         vec4 d = mix(texture2D(a, vUv), texture2D(b, vUv), t);
         float cut = d.r * 1.5, w = fwidth(cut) * 0.8, wb = fwidth(d.g) * 0.8;
         float body = smoothstep(0.10 - wb, 0.10 + wb, d.g), bodyIn = smoothstep(0.20 - wb, 0.20 + wb, d.g);
         float tone = d.b > 0.72 ? 0.74 : d.b > 0.45 ? 0.62 : 0.5;
-        vec3 c = mix(edge, fill * tone, bodyIn);
+        vec3 c = mix(edge, fill * tone * bright, bodyIn);
         float face = smoothstep(0.38 - w, 0.38 + w, cut), faceIn = smoothstep(0.56 - w, 0.56 + w, cut);
         c = mix(c, mix(edge, mix(fill, vec3(1.0), 0.22), faceIn), face);
         gl_FragColor = vec4(c, max(body, face) * fade);
@@ -77,6 +77,7 @@ export function sliceMesh(name, color, perAngstrom) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w * sHead.px * perAngstrom, s.h * sHead.px * perAngstrom), material);
   m.userData.state = (t) => { material.uniforms.t.value = t; };
   m.userData.fade = (f) => { material.uniforms.fade.value = f; };
+  m.userData.bright = (b) => { material.uniforms.bright.value = b; };   // for a protein shown whole, with no cut face
   m.userData.tint = material.uniforms.fill.value;       // its colour, which can be changed
   return m;
 }

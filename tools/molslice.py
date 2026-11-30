@@ -112,10 +112,11 @@ def picture(p, half):
     return ndimage.gaussian_filter(img, BLUR) / (0.055 * PX * PX * 2 * half)     # about 1 inside solid protein
 
 
-def layers(p, half):
+def layers(p, half, whole=False):
     """The cut face, and behind it the rest of the protein: how much of it there is, and how near the viewer it comes."""
-    cut = picture(p, half)
-    m = p[:, 2] < half
+    # whole: nothing is cut off; the protein is seen entire, from in front
+    cut = np.zeros((H, W), dtype=np.float32) if whole else picture(p, half)
+    m = np.ones(len(p), bool) if whole else p[:, 2] < half
     i = np.floor(p[m, 0] / PX + W / 2).astype(int)
     j = np.floor(p[m, 1] / PX + H / 2).astype(int)
     ok = (i >= 0) & (i < W) & (j >= 0) & (j < H)
@@ -128,6 +129,8 @@ def layers(p, half):
     near = ndimage.grey_dilation(near, size=3)
     has = (near > -59).astype(np.float32)
     depth = ndimage.gaussian_filter(np.where(near > -59, near, 0) * 1.0, 1.2) / np.maximum(ndimage.gaussian_filter(has, 1.2), 1e-3)
+    if whole:
+        half = float(p[:, 2].max())
     depth = np.clip((depth + 45) / (45 + half), 0, 1)                             # 0 far behind, 1 at the cut
     return np.stack([np.clip(cut / 1.5, 0, 1), np.clip(cover, 0, 1), depth, np.ones_like(cut)], axis=-1)
 
@@ -237,7 +240,26 @@ def build(folder):
             print(s['name'], id, 'extent y %.0f..%.0f' % (p[:, 1].min(), p[:, 1].max()))
         out[s['name']] = pics
     out.update(receptor(folder))
+    out.update(apoptosome(folder))
     return out
+
+
+def apoptosome(folder):
+    """One arm of the apoptosome wheel, seen along the wheel's axis, with the outward direction up."""
+    a = load(folder, '3JBT', None)
+    arms = 'ACEGIKM'
+    cents = np.array([a['xyz'][a['chain'] == c].mean(0) for c in arms])
+    centre = cents.mean(0)
+    w, e = np.linalg.eigh(np.cov((cents - centre).T))
+    z = e[:, 0]                                         # the axis of the wheel
+    y = unit(cents[0] - centre - ((cents[0] - centre) @ z) * z)
+    x = np.cross(y, z)
+    M = np.stack([x, y, z], axis=1)
+    arm = (a['xyz'][a['chain'] == 'A'] - cents[0]) @ M
+    cyts = np.array([a['xyz'][a['chain'] == c].mean(0) for c in 'BDFHJLN'])
+    mine = cyts[np.argmin(np.linalg.norm(cyts - cents[0], axis=1))]
+    print('apoptosome: arm centre %.0f A from the axis; arm spans x %.0f..%.0f y %.0f..%.0f; its cytochrome c at' % (np.linalg.norm(cents[0] - centre), arm[:, 0].min(), arm[:, 0].max(), arm[:, 1].min(), arm[:, 1].max()), np.round((mine - cents[0]) @ M), '; whole wheel radius %.0f' % np.linalg.norm((a['xyz'] - centre) - np.outer((a['xyz'] - centre) @ z, z), axis=1).max())
+    return {'apaf': [layers(arm, 0, whole=True)]}
 
 
 LIFT = 46.0   # the G protein hangs far below the membrane: its picture is centred this far down
@@ -295,7 +317,7 @@ if __name__ == '__main__':
         for name, states in pics.items():
             b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
-            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), ['2RH1', '3SN6']))
+            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), ['3JBT'] if name == 'apaf' else ['2RH1', '3SN6']))
             blobs.append(b)
             off += len(b)
         h = json.dumps(dict(px=PX, full=1.5, lift=LIFT, slices=head)).encode()
