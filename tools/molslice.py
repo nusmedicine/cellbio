@@ -291,6 +291,26 @@ def apoptosis_parts(folder):
     q = (b['xyz'] - gc) @ M
     print('guard spans x %.0f..%.0f y %.0f..%.0f; signal helix x %.0f..%.0f y %.0f..%.0f' % (q[G, 0].min(), q[G, 0].max(), q[G, 1].min(), q[G, 1].max(), q[S_, 0].min(), q[S_, 0].max(), q[S_, 1].min(), q[S_, 1].max()))
     out['guard'] = [layers(q[G], 0, whole=True)]
+    # BAX as it is once switched on: two of them locked together (the "core dimer"), seen edge-on with the flat oily
+    # face, which is thought to lie on the membrane, downwards. The file's chains also carry a fluorescent protein,
+    # fused on to help the crystal form: only the BAX part (the last 68 residues) is used.
+    c = load(folder, '4BDU', None)
+    bax = c['seq'] >= 236
+    cents = {ch: c['xyz'][bax & (c['chain'] == ch)].mean(0) for ch in 'ABCD'}
+    mate = min('BCD', key=lambda ch: np.linalg.norm(cents[ch] - cents['A']))
+    m = bax & np.isin(c['chain'], ['A', mate])
+    pts = c['xyz'][m] - c['xyz'][m].mean(0)
+    w, e = np.linalg.eigh(np.cov(pts.T))
+    x, n = e[:, 2], e[:, 0]
+    ca = c['name'][m] == 'CA'
+    oily = np.isin(c['resname'][m][ca], ['LEU', 'ILE', 'VAL', 'PHE', 'MET', 'TRP', 'ALA', 'TYR'])
+    h = pts[ca] @ n
+    if h[oily].mean() > h[~oily].mean():
+        n = -n                                        # oily face down
+    M = np.stack([x, n, np.cross(x, n)], axis=1)
+    d = pts @ M
+    print('BAX core dimer: chains A and %s, %.0f A apart; spans x %.0f..%.0f y %.0f..%.0f; oily side offset %.1f A' % (mate, np.linalg.norm(cents[mate] - cents['A']), d[:, 0].min(), d[:, 0].max(), d[:, 1].min(), d[:, 1].max(), abs(h[oily].mean() - h[~oily].mean())))
+    out['bax'] = [layers(d, 0, whole=True)]
     out['signal'] = [layers(q[S_], 0, whole=True)]
     return out
 
@@ -350,7 +370,7 @@ if __name__ == '__main__':
         for name, states in pics.items():
             b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
-            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL']}.get(name, ['2RH1', '3SN6'])))
+            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL'], 'bax': ['4BDU']}.get(name, ['2RH1', '3SN6'])))
             blobs.append(b)
             off += len(b)
         h = json.dumps(dict(px=PX, full=1.5, lift=LIFT, slices=head)).encode()

@@ -957,53 +957,86 @@ export function createTracer(scene, camera, cell) {
       return { g, B, mesh, plate, label, leftAt, piece };
     };
 
-    // ---- the pore: a signal binds each guard, which lets go of its pore protein; the pore proteins move together
-    // within the outer membrane and open a hole in it; cytochrome c streams out
+    // ---- the pore: a signal binds each guard, which lets go of its pore protein; the pore proteins gather and the
+    // membrane opens into a hole; cytochrome c streams out.
+    // The hole is drawn as the current model has it (a "toroidal" pore): the two layers of the membrane bend round and
+    // join at its rim, so the rim is lined by lipid heads, and the pore proteins sit on the rim and hold the bend. The
+    // exact arrangement is not known. The proteins themselves have real shapes (see molecules.js): the guard Bcl-xL, the
+    // helix of a signal protein (Bim) in the groove along its top, and BAX as the locked pair it forms once switched on.
     const pore = (() => {
       const { g, B, mesh, plate, label, leftAt, piece } = start(marks.apoPore);
       plate(B.top, 0xf4e3cf, 90, B.top / 2);                 // cytosol
       plate(-B.bottom, 0xfbd3bb, 90, B.bottom / 2);          // the space inside the mitochondrion
-      plate(0.36, 0xeea17f, 91, 0);                          // its outer membrane
-      plate(0.06, 0xc9603a, 92, 0.18); plate(0.06, 0xc9603a, 92, -0.18);
       g.add(frameLines(B));
       label('Cytosol', 0, B.top - 0.17, 0.17);
       label('Inside the mitochondrion', 0, B.bottom + 0.17, 0.17);
-      leftAt(label('Outer membrane', 0, -0.34, 0.14), -B.W + 0.1);
-      const gap = mesh(new THREE.PlaneGeometry(1, 0.44), 0xf8dbc5, 93);   // the hole
-      // Guards and signals have real shapes (see molecules.js): the guard protein Bcl-xL, and the short helix of a signal
-      // protein (Bim) that lies in the groove along the top of it. The membrane here is 0.36 thick, as 40 angstroms.
-      const PER_A = 0.009, GUARD_Y = 0.21 + 36 * PER_A;                 // the guard stands on the cytosol face of the membrane
+      leftAt(label('Outer membrane', 0, -0.36, 0.14), -B.W + 0.1);
+      // the membrane: 0.36 thick, as 40 angstroms, and made of phospholipids, each a head and two tails
+      const H = 0.18, STEP = 0.1, EACH = 16, R1 = 0.38, PER_A = 0.009, TAIL = 0.13;
+      const ground = [-1, 1].map(() => mesh(new THREE.PlaneGeometry(1, H * 2), 0xf7d9c8, 91));   // the oily middle, each side of the hole
+      const lipids = [];
+      for (const side of [-1, 1]) for (const leaf of [-1, 1]) for (let k = 0; k < EACH; k++) {
+        const rim = mesh(circle, 0x0d1b26, 93.5), head = mesh(circle, 0xd4583a, 94);
+        rim.scale.setScalar(0.05); head.scale.setScalar(0.038);
+        lipids.push({ side, leaf, at: (k + 0.5) * STEP, rim, head });
+      }
+      const tails = band(lipids.length * 2, 0x9c3f2a, 93);
+      g.add(tails);
+      // open: 0 a whole membrane, 1 a hole of radius R1 whose rim is a half circle of lipids
+      const bend = (open) => {
+        const R = R1 * open, h = H * open, quarter = (Math.PI / 2) * h;
+        ground.forEach((m, k) => { const w = Math.max(B.W - (R + h * 0.55), 0.001); m.scale.x = w; m.position.x = (k ? 1 : -1) * (B.W - w / 2); });
+        lipids.forEach((L, i) => {
+          // `at` is how far along the layer the lipid is from the edge of the hole: first round the rim, then along the flat
+          let x, y, tx, ty, len = TAIL;
+          if (L.at < quarter) { const f = L.at / h; x = R + h - h * Math.cos(f); y = H - h + h * Math.sin(f); tx = Math.cos(f); ty = -Math.sin(f); len = Math.min(TAIL, h * 0.8); }
+          else { x = R + h + (L.at - quarter); y = H; tx = 0; ty = -1; }
+          const seen = x < B.W - 0.05, hx = L.side * x, hy = L.leaf * y, ex = L.side * (x + tx * len), ey = L.leaf * (y + ty * len);
+          L.rim.visible = L.head.visible = seen;
+          L.rim.position.set(hx, hy, 0); L.head.position.set(hx, hy, 0);
+          const px = -ty * 0.016 * L.side, py = tx * 0.016 * L.leaf;       // the two tails lie side by side
+          for (const t of [-1, 1]) {
+            if (seen) tails.userData.set(i * 2 + (t > 0 ? 1 : 0), hx + t * px, hy + t * py, 0, ex + t * px, ey + t * py, 0, 0.014, 0.3);
+            else tails.userData.set(i * 2 + (t > 0 ? 1 : 0), 0, 0, 0, 0, 0, 0, 0, 0);
+          }
+        });
+      };
       const real = (name, color, order) => { const m = sliceMesh(name, color, PER_A); m.renderOrder = order; m.userData.bright(1.45); g.add(m); return m; };
+      const ON_MEMBRANE = H + 0.04 + 36 * PER_A, HOLDING = ON_MEMBRANE + 0.22;   // how high a guard stands: on the membrane, or on the pore protein it holds
+      const REACH = H + 0.045 + 15 * PER_A, TILT = 0.7;                           // a pore protein's middle above the middle of the membrane; how far it tips over the rim
       const guards = [-1, 1].map(() => real('guard', 0x2fa7a0, 96));
-      const halves = [-1, 1].map(() => piece(bar(0.2, 0.52), 0x9a2a3a));
+      const bax = [-1, 1].map(() => real('bax', 0x9a2a3a, 95.5));
       const signals = [-1, 1].map(() => real('signal', 0xff5a3c, 97));
       const cyt = many(10, () => piece(circle, 0xd61f45, 0.085, 0.085, 0.025));
-      const HOME = cyt.map((_, k) => [-0.2 + (k % 5) * 0.33, -0.5 - Math.floor(k / 5) * 0.25]);
-      const AWAY = cyt.map((_, k) => [-0.75 + (k % 4) * 0.5 + 0.1 * Math.sin(k * 3), 0.55 + Math.floor(k / 4) * 0.27]);
-      const signalLabel = label('Damage signal', 0, 1.0, 0.17), guardLabel = label('Guard protein', 0, 0.5, 0.17), halfLabel = label('Pore protein', 0, 0, 0.17);
-      const cytLabel = label('Cytochrome c', 0, B.bottom + 0.42, 0.17), poreLabel = label('Pore', 0.62, 0.0, 0.18);
+      const HOME = cyt.map((_, k) => [-0.2 + (k % 5) * 0.33, -0.58 - Math.floor(k / 5) * 0.25]);
+      const AWAY = cyt.map((_, k) => [-0.75 + (k % 4) * 0.5 + 0.1 * Math.sin(k * 3), 0.72 + Math.floor(k / 4) * 0.25]);
+      const signalLabel = label('Damage signal', 0, 1.04, 0.17), guardLabel = label('Guard protein', 0, HOLDING, 0.17), halfLabel = label('Pore protein', 0, REACH + 0.02, 0.17);
+      const cytLabel = label('Cytochrome c', 0, B.bottom + 0.42, 0.17), poreLabel = label('Pore (a model)', 0.98, -0.36, 0.15);
       const ON = new THREE.Color(0x2fa7a0), OFF = new THREE.Color(0x9aa0a8);
       return { group: g, run: (t) => {
         const now = performance.now() / 1000;
-        const hit = ease(seg(t, 0.03, 0.14)), freed = ease(seg(t, 0.14, 0.2)), joined = ease(seg(t, 0.2, 0.32)), open = ease(seg(t, 0.3, 0.38)), out = seg(t, 0.38, 0.95);
-        gap.scale.x = Math.max(0.2 * open, 0.001);
+        const hit = ease(seg(t, 0.03, 0.14)), freed = ease(seg(t, 0.14, 0.2)), joined = ease(seg(t, 0.2, 0.32)), open = ease(seg(t, 0.3, 0.4)), out = seg(t, 0.4, 0.95);
+        bend(open);
         [-1, 1].forEach((s, k) => {
-          // each guard sits on the cytosol face of the membrane, holding a pore protein. A signal binds the guard,
-          // which stays where it is but loses its grip
-          guards[k].position.set(s * 1.0, GUARD_Y + 0.07 * freed, 0);
+          // each guard stands on a pore protein and holds it. A signal binds the guard, which loses its grip, and
+          // settles on to the membrane once the pore protein has gone
+          guards[k].position.set(s * 1.0, mixn(HOLDING + 0.05 * freed, ON_MEMBRANE, joined), 0);
           guards[k].userData.tint.copy(ON).lerp(OFF, 0.55 * hit);
-          signals[k].position.set(s * 1.0, guards[k].position.y + 0.5 * (1 - hit), 0);   // down into the groove, where it really binds
+          signals[k].position.set(s * 1.0, guards[k].position.y + 0.35 * (1 - hit), 0);   // down into the groove, where it really binds
           signals[k].visible = t > 0.02;
-          // the pore proteins never leave the membrane: they slide along within it until they meet
-          halves[k].position.set(s * mixn(1.0, 0.2, joined), 0, 0);
+          // the pore proteins stay on the membrane: they slide along it to the middle, and as the hole opens they tip
+          // over its rim, flat face against the bend
+          const flatX = mixn(1.0, 0.64, joined), rimX = R1 + H - REACH * Math.sin(TILT), rimY = REACH * Math.cos(TILT);
+          bax[k].position.set(s * mixn(flatX, rimX, open), mixn(REACH, rimY, open), 0);
+          bax[k].rotation.z = s * TILT * open;
         });
         cyt.forEach((m, k) => {
           const f = k < 7 ? seg(out, k * 0.12, k * 0.12 + 0.28) : 0;      // seven leave; three are still inside at the end
           const jx = 0.025 * Math.sin(now * 2.6 + k * 2.1), jy = 0.025 * Math.cos(now * 3.1 + k * 1.3);
           if (f <= 0) m.position.set(HOME[k][0] + jx, HOME[k][1] + jy, 0);
           else if (f < 0.3) { const u = ease(f / 0.3); m.position.set(mixn(HOME[k][0], 0, u), mixn(HOME[k][1], -0.3, u), 0); }
-          else if (f < 0.6) m.position.set(0, mixn(-0.3, 0.3, (f - 0.3) / 0.3), 0);
-          else { const u = ease((f - 0.6) / 0.4); m.position.set(mixn(0, AWAY[k][0], u) + jx * u, mixn(0.3, AWAY[k][1], u) + jy * u, 0); }
+          else if (f < 0.6) m.position.set(0, mixn(-0.3, 0.42, (f - 0.3) / 0.3), 0);
+          else { const u = ease((f - 0.6) / 0.4); m.position.set(mixn(0, AWAY[k][0], u) + jx * u, mixn(0.42, AWAY[k][1], u) + jy * u, 0); }
         });
         // while the three kinds of protein sit in rows at each side, each row is named in the middle
         guardLabel.visible = signalLabel.visible = halfLabel.visible = joined < 0.1;

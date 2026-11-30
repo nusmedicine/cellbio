@@ -824,7 +824,7 @@ export const PATHWAYS = [
       {
         label: 'Cytochrome c is released',
         caption: 'Released by the guards, the pore proteins gather within the outer membrane of the mitochondrion and open holes in it. Cytochrome c, a small protein normally kept in the space between the two membranes, spills out into the cytosol.',
-        detail: 'The pore proteins are called BAX and BAK. Cytochrome c has an ordinary job inside the mitochondrion, carrying electrons in the electron transport chain. Once the outer membrane is breached, there is usually no way back for the cell.',
+        detail: 'The pore proteins are called BAX and BAK. The pore is not a neat protein tube like a channel: the membrane itself bends round at the rim of the hole, and BAX and BAK sit along the rim in rings and arcs. Its exact structure is still not known, so the drawing is a model. Cytochrome c has an ordinary job inside the mitochondrion, carrying electrons in the electron transport chain. Once the outer membrane is breached, there is usually no way back for the cell.',
         highlight: [],
       },
       {
