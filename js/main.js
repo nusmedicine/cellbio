@@ -614,6 +614,14 @@ state.outline = $('#outline').value / 100;
 $('#cutSel').addEventListener('change', (e) => { cell.setCut(e.target.value); applyVisuals(); });
 function setLabels(on) { state.labels = on; $('#labelsBtn').setAttribute('aria-pressed', on); }
 $('#labelsBtn').addEventListener('click', () => setLabels(!state.labels));
+// light or dark: the page follows the device until this button is used, then keeps the choice between visits
+$('#themeBtn').addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', root.dataset.theme); } catch (e) { /* storage is not available */ }
+  window.dispatchEvent(new Event('themechange'));
+});
 function togglePresenter() {
   const on = document.body.classList.toggle('presenter');
   $('#presenterBtn').setAttribute('aria-pressed', on);

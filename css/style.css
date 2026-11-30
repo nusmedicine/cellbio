@@ -13,8 +13,9 @@
   --radius: 8px;
   color-scheme: light dark;
 }
+/* Dark colours: by the device's setting, unless the page's own switch (the button in the top bar) says otherwise. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #171716;
     --stage-bg: #0c1014;
     --stage-glow: #1d2630;
@@ -28,6 +29,21 @@
     --accent: #85b7eb;
   }
 }
+:root[data-theme="dark"] {
+  --bg: #171716;
+  --stage-bg: #0c1014;
+  --stage-glow: #1d2630;
+  --panel: #1f1f1d;
+  --text: #f1efe8;
+  --text-2: #b9b6ad;
+  --text-3: #86837b;
+  --line: rgba(255, 255, 255, 0.13);
+  --line-2: rgba(255, 255, 255, 0.26);
+  --sel: rgba(255, 255, 255, 0.1);
+  --accent: #85b7eb;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

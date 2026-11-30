@@ -87,6 +87,8 @@ export function createTracer(scene, camera, cell) {
   // Wording drawn over the stage itself (name tags, the title above a magnified view) follows the page's light or
   // dark setting: on the pale stage of light mode it is dark with a pale edge, like the wording inside the views.
   const lightPage = window.matchMedia('(prefers-color-scheme: light)');
+  // the page's own choice (see the button in the top bar) comes before the device's
+  const isLight = () => { const t = document.documentElement.dataset.theme; return t ? t === 'light' : lightPage.matches; };
   const onStage = [];
   const textTexture = (label, ink) => {
     const text = label, key = ink ? `ink:${label}` : label;
@@ -111,16 +113,18 @@ export function createTracer(scene, camera, cell) {
     return textures[key];
   };
   const textSprite = (label, order = 103, ink = false) => {
-    const map = textTexture(label, ink || lightPage.matches);
+    const map = textTexture(label, ink || isLight());
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true }));
     s.userData.aspect = map.userData.aspect;
     s.renderOrder = order;
     if (!ink) onStage.push({ s, label });
     return s;
   };
-  lightPage.addEventListener('change', () => {
-    for (const { s, label } of onStage) { s.material.map = textTexture(label, lightPage.matches); s.material.needsUpdate = true; }
-  });
+  const retheme = () => {
+    for (const { s, label } of onStage) { s.material.map = textTexture(label, isLight()); s.material.needsUpdate = true; }
+  };
+  lightPage.addEventListener('change', retheme);
+  window.addEventListener('themechange', retheme);   // the button in the top bar
   // An arrowhead on a curve, pointing the way things travel along it.
   const head = (c, u, color, size = 0.055, opacity = 0.9) => {
     const m = new THREE.Mesh(new THREE.ConeGeometry(size, size * 2.8, 10), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity }));
