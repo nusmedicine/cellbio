@@ -5,6 +5,7 @@
 // (Stages 1 and 2 also have a magnified view each: see pathways.js. Their timings there match the ones here.)
 import * as THREE from 'three';
 import { ease, seg, mix, createKit, DIVISION_COLORS } from './divkit.js';
+import { moleculeGeometry } from './molecules.js';
 
 const V3 = THREE.Vector3;
 
@@ -153,7 +154,9 @@ export function createApoptosis() {
 
   // ---------- Cytochrome c, the apoptosome and the caspases ----------
   const CYT_N = 12;
-  const cytc = Array.from({ length: CYT_N }, () => add(new THREE.SphereGeometry(0.15, 12, 10), solid(0xd61f45)));
+  // Cytochrome c and the caspases have their real shapes (see molecules.js), drawn far larger than life.
+  const cytGeo = moleculeGeometry('cytc', 0.0105);
+  const cytc = Array.from({ length: CYT_N }, (_, k) => { const m = add(cytGeo, solid(0xffffff, { vertexColors: true })); m.rotation.set(k * 1.3, k * 2.1, k * 0.7); return m; });
   const CYT_OUT = cytc.map(() => new V3(HERO.x - 0.2 + (rand() - 0.5) * 2.6, HERO.y + 1.0 + rand() * 1.6, HERO.z + 0.2 + (rand() - 0.5) * 1.0));
   // seven adaptor proteins each take a cytochrome c, and together make a wheel
   const ARM_N = 7, ARM_LEN = 0.42;
@@ -162,10 +165,11 @@ export function createApoptosis() {
   const ARM_TURN = arms.map(() => rand() * Math.PI);
   // caspases: enzymes that wait, switched off, until another caspase switches them on
   const OFF = new THREE.Color(0x9aa0a8), ON = new THREE.Color(0xff9a1f);
-  const caspGeo = new THREE.ConeGeometry(0.26, 0.5, 3);
-  const starters = [0, 1].map(() => add(caspGeo, solid(0x9aa0a8)));
+  // the two that start the cascade are caspase-9; the many they switch on are executioner caspases (caspase-7 is drawn)
+  const startGeo = moleculeGeometry('caspase9', 0.0095), caspGeo = moleculeGeometry('caspase7', 0.0095);
+  const starters = [0, 1].map(() => add(startGeo, solid(0x9aa0a8, { vertexColors: true })));
   const KILL_N = 12;
-  const killers = Array.from({ length: KILL_N }, () => add(caspGeo, solid(0x9aa0a8)));
+  const killers = Array.from({ length: KILL_N }, () => add(caspGeo, solid(0x9aa0a8, { vertexColors: true })));
   const KILL_WAIT = killers.map((_, k) => { const a = k * 2.4, r = 1.7 + 1.8 * rand(); return new V3(0.6 + Math.cos(a) * r, Math.sin(a) * r * 0.95, (rand() - 0.5) * 1.6); });
   // where each goes to cut: every other one to the lamina round the nucleus, the rest to a filament of the cytoskeleton
   const KILL_GO = killers.map((_, k) => {

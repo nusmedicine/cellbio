@@ -1007,11 +1007,12 @@ export function createTracer(scene, camera, cell) {
       const guards = [-1, 1].map(() => real('guard', 0x2fa7a0, 96));
       const bax = [-1, 1].map(() => real('bax', 0x9a2a3a, 95.5));
       const signals = [-1, 1].map(() => real('signal', 0xff5a3c, 97));
-      const cyt = many(10, () => piece(circle, 0xd61f45, 0.085, 0.085, 0.025));
-      const HOME = cyt.map((_, k) => [-0.2 + (k % 5) * 0.33, -0.58 - Math.floor(k / 5) * 0.25]);
-      const AWAY = cyt.map((_, k) => [-0.75 + (k % 4) * 0.5 + 0.1 * Math.sin(k * 3), 0.72 + Math.floor(k / 4) * 0.25]);
+      // cytochrome c has its real shape too, each turned a different way (drawn at four fifths of its true size here, so that ten fit)
+      const cyt = many(10, (_, k) => { const m = real('cytc', 0xd61f45, 98); m.rotation.z = k * 1.9; m.scale.setScalar(0.8); return m; });
+      const HOME = cyt.map((_, k) => [-0.35 + (k % 5) * 0.34, -0.66 - Math.floor(k / 5) * 0.3]);
+      const AWAY = cyt.map((_, k) => [-0.6 + (k % 4) * 0.4 + 0.06 * Math.sin(k * 3), 0.72 + Math.floor(k / 4) * 0.3]);
       const signalLabel = label('Damage signal', 0, 1.04, 0.17), guardLabel = label('Guard protein', 0, HOLDING, 0.17), halfLabel = label('Pore protein', 0, REACH + 0.02, 0.17);
-      const cytLabel = label('Cytochrome c', 0, B.bottom + 0.42, 0.17), poreLabel = label('Pore (a model)', 0.98, -0.36, 0.15);
+      const cytLabel = label('Cytochrome c', -1.0, -0.8, 0.16), poreLabel = label('Pore (a model)', 0.98, -0.36, 0.15);
       const ON = new THREE.Color(0x2fa7a0), OFF = new THREE.Color(0x9aa0a8);
       return { group: g, run: (t) => {
         const now = performance.now() / 1000;
@@ -1057,7 +1058,7 @@ export function createTracer(scene, camera, cell) {
       const hub = piece(circle, 0x2f6f8f, 0.2);
       hub.visible = false;                                             // the real hub is made by the inner ends of the arms
       const arms = many(N, () => { const m = sliceMesh('apaf', 0x3f8fb5, PER_A); m.renderOrder = 96; m.userData.bright(1.45); g.add(m); return m; });
-      const cyt = many(N, () => piece(circle, 0xd61f45, 0.085, 0.085, 0.025));
+      const cyt = many(N, (_, k) => { const m = sliceMesh('cytc', 0xd61f45, PER_A); m.renderOrder = 97; m.userData.bright(1.45); m.rotation.z = k * 1.9; g.add(m); return m; });
       // the caspases have the real shape of caspase-9, and meet on the hub as the pair it works as (see molecules.js)
       const casp = ['caspaseA', 'caspaseB'].map((name) => { const m = sliceMesh(name, 0x9aa0a8, PER_A); m.renderOrder = 97; m.userData.bright(1.45); g.add(m); return m; });
       const flash = mesh(circle, 0xfff06a, 94);

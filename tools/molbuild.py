@@ -22,6 +22,9 @@ SPEC = [
     dict(name='c3', id='5XTE', mem='JV', matrix='KLWY', pair=('J', 'V'), color=0x5aa6c8),
     dict(name='c4', id='5Z62', mem='AC', matrix='EF', color=0x4fb3a5),
     dict(name='cytc', id='3ZCF', keep='A', color=0xd45a5a),
+    # for the simplified cell of apoptosis: pale, so the colour they are given there shows (switched off, switched on)
+    dict(name='caspase9', id='1JXQ', keep='AB', color=0xe4e4e4),
+    dict(name='caspase7', id='1F1J', keep='AB', color=0xe4e4e4),
     dict(name='synthase', id='8H9S', drop='J', mem='12345678', matrix='ABCDEF', side=('K', 1), color=0xe08a1e,
          parts={'rotor': '12345678GHI', 'stator': None}, tint={'rotor': 0xc98a2b}, axis_from='12345678'),
 ]

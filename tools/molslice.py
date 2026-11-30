@@ -291,6 +291,11 @@ def apoptosis_parts(folder):
     q = (b['xyz'] - gc) @ M
     print('guard spans x %.0f..%.0f y %.0f..%.0f; signal helix x %.0f..%.0f y %.0f..%.0f' % (q[G, 0].min(), q[G, 0].max(), q[G, 1].min(), q[G, 1].max(), q[S_, 0].min(), q[S_, 0].max(), q[S_, 1].min(), q[S_, 1].max()))
     out['guard'] = [layers(q[G], 0, whole=True)]
+    # cytochrome c, whole
+    cy = load(folder, '3ZCF', 'A')
+    pc = cy['xyz'] - cy['xyz'].mean(0)
+    w, e = np.linalg.eigh(np.cov(pc.T))
+    out['cytc'] = [layers(pc @ e[:, ::-1], 0, whole=True)]
     # BAX as it is once switched on: two of them locked together (the "core dimer"), seen edge-on with the flat oily
     # face, which is thought to lie on the membrane, downwards. The file's chains also carry a fluorescent protein,
     # fused on to help the crystal form: only the BAX part (the last 68 residues) is used.
@@ -370,7 +375,7 @@ if __name__ == '__main__':
         for name, states in pics.items():
             b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
-            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL'], 'bax': ['4BDU']}.get(name, ['2RH1', '3SN6'])))
+            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL'], 'bax': ['4BDU'], 'cytc': ['3ZCF']}.get(name, ['2RH1', '3SN6'])))
             blobs.append(b)
             off += len(b)
         h = json.dumps(dict(px=PX, full=1.5, lift=LIFT, slices=head)).encode()
