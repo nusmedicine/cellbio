@@ -278,10 +278,35 @@ export function createTracer(scene, camera, cell) {
     wipe.frustumCulled = false;
     wipe.onBeforeRender = (renderer) => renderer.clearDepth();
     mag.add(wipe);
+    // Drawn like a cartoon: light from a fixed direction falls in three flat tones, and each protein has a dark outline.
+    const toon = () => {
+      const m = new THREE.ShaderMaterial({
+        vertexColors: true, transparent: true,
+        uniforms: { opacity: { value: 1 } },
+        vertexShader: 'varying vec3 vC; varying vec3 vN; void main() { vC = color; vN = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `uniform float opacity; varying vec3 vC; varying vec3 vN;
+          void main() {
+            float d = dot(normalize(vN), normalize(vec3(-0.35, 0.6, 0.72)));
+            float tone = d > 0.45 ? 1.0 : d > 0.0 ? 0.86 : 0.7;
+            gl_FragColor = vec4(vC * tone, opacity);
+            #include <colorspace_fragment>
+          }`,
+      });
+      return m;
+    };
+    const ink = new THREE.MeshBasicMaterial({ color: 0x1d2a33, side: THREE.BackSide, transparent: true });
+    ink.onBeforeCompile = (sh) => { // the outline: the back of a slightly swollen copy
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize(normal) * 0.008;');
+    };
     const real = (name, x, y, parent = mag) => {
-      const m = new THREE.Mesh(moleculeGeometry(name), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, transparent: true }));
+      const geo = moleculeGeometry(name);
+      const m = new THREE.Mesh(geo, toon());
+      m.onBeforeRender = () => { m.material.uniforms.opacity.value = m.material.opacity; };
       m.renderOrder = 95;
       m.position.set(x, y, 0);
+      const edge = new THREE.Mesh(geo, ink);
+      edge.renderOrder = 95;
+      m.add(edge);
       parent.add(m);
       return m;
     };

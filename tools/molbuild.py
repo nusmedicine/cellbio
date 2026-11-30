@@ -104,7 +104,7 @@ def surface(xyz, chain, base):
     index = {c: k for k, c in enumerate(names)}
     _, near = cKDTree(xyz).query(v)
     colors = col[[index[c] for c in chain[near]]]
-    colors = colors * (1.08 - 0.42 * hollow[:, None])
+    colors = colors * np.where(hollow > 0.66, 0.8, 1.05)[:, None]     # one flat step, to suit the cartoon shading
     colors = np.clip(colors, 0, 1)
     return v, f, colors
 
