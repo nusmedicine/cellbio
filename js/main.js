@@ -167,7 +167,7 @@ function renderInfo() {
         <li>No single cell looks exactly like this. Each cell type has more of the organelles it needs for its job.</li>
       </ul></details>`;
   }
-  infoBody.innerHTML = html + '<p class="draft">Draft teaching text, pending review.</p>';
+  infoBody.innerHTML = html + '<p class="draft">Draft teaching text, pending review.<br>Created by Kenneth Ban, Dept of Biochemistry, NUS.</p>';
   infoEl.classList.toggle('empty', state.mode === 'explore' && !state.selected);
   infoEl.scrollTop = 0;
 }
