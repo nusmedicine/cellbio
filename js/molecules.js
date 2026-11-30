@@ -46,23 +46,30 @@ const sHead = JSON.parse(new TextDecoder().decode(new Uint8Array(sbuf, 4, sLen))
 // A flat drawing of one protein's slice, `perAngstrom` scene units to the angstrom. userData.state(t) sets how far it has
 // changed from its first state to its second; userData.fade(a) how strongly it is drawn.
 export function sliceMesh(name, color, perAngstrom) {
-  const s = sHead.slices[name], n = s.w * s.h;
+  const s = sHead.slices[name], n = s.w * s.h * 4;
   const tex = (k) => {
-    const t = new THREE.DataTexture(new Uint8Array(sbuf, 4 + sLen + s.at + Math.min(k, s.states - 1) * n, n), s.w, s.h, THREE.RedFormat);
+    const t = new THREE.DataTexture(new Uint8Array(sbuf, 4 + sLen + s.at + Math.min(k, s.states - 1) * n, n), s.w, s.h, THREE.RGBAFormat);
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.needsUpdate = true;
     return t;
   };
+  // Drawn as a cutaway: the near half of the protein is taken off. The cut face is pale with a dark edge; behind it the
+  // rest of the protein shows in darker tones, darker the further back it is, so a pore reads as a passage with a back wall.
+  // In the pictures: red is the cut face, green how much protein lies behind each point, blue how near the viewer it comes.
   const material = new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
     uniforms: { a: { value: tex(0) }, b: { value: tex(1) }, t: { value: 0 }, fade: { value: 1 }, fill: { value: new THREE.Color(color) }, edge: { value: new THREE.Color(0x0d1b26) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D a, b; uniform float t, fade; uniform vec3 fill, edge; varying vec2 vUv;
       void main() {
-        float d = mix(texture2D(a, vUv).r, texture2D(b, vUv).r, t) * ${sHead.full.toFixed(2)};
-        float w = fwidth(d) * 0.8;
-        float body = smoothstep(0.30 - w, 0.30 + w, d), inner = smoothstep(0.47 - w, 0.47 + w, d);
-        gl_FragColor = vec4(mix(edge, fill, inner), body * fade);
+        vec4 d = mix(texture2D(a, vUv), texture2D(b, vUv), t);
+        float cut = d.r * 1.5, w = fwidth(cut) * 0.8, wb = fwidth(d.g) * 0.8;
+        float body = smoothstep(0.10 - wb, 0.10 + wb, d.g), bodyIn = smoothstep(0.20 - wb, 0.20 + wb, d.g);
+        float tone = d.b > 0.72 ? 0.74 : d.b > 0.45 ? 0.62 : 0.5;
+        vec3 c = mix(edge, fill * tone, bodyIn);
+        float face = smoothstep(0.38 - w, 0.38 + w, cut), faceIn = smoothstep(0.56 - w, 0.56 + w, cut);
+        c = mix(c, mix(edge, mix(fill, vec3(1.0), 0.22), faceIn), face);
+        gl_FragColor = vec4(c, max(body, face) * fade);
         #include <colorspace_fragment>
       }`,
   });

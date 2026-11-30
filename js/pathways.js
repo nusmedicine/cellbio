@@ -1418,6 +1418,34 @@ export function createTracer(scene, camera, cell) {
     plate(B.W * 2, HALF * 2, 0xf3c3ad, 91, 0);               // the oily middle of the bilayer
     plate(B.W * 2, 0.07, 0xd4583a, 92, HALF);                // and its two water-loving faces
     plate(B.W * 2, 0.07, 0xd4583a, 92, -HALF);
+    // At the two ends of the view the membrane is drawn as what it is made of: phospholipids, heads out and tails in.
+    {
+      const EDGE = 0.16 * B.W * 2, STEP = 0.115, n = Math.floor(EDGE / STEP);
+      const head = new THREE.CircleGeometry(0.046, 20), rimG = new THREE.CircleGeometry(0.06, 20);
+      const tail = (x0, y0, y1, lean) => {
+        const pts = [];
+        for (let k = 0; k <= 6; k++) { const f = k / 6; pts.push(new V3(x0 + lean + 0.012 * Math.sin(f * 7 + x0 * 40), y0 + (y1 - y0) * f, 0)); }
+        const seg2 = pts.slice(1).map((p, k) => [pts[k], p]);
+        const b = band(seg2.length, 0x9c3f2a, 93);
+        seg2.forEach(([p, q], k) => b.userData.set(k, p.x, p.y, 0, q.x, q.y, 0, 0.016, 0.4));
+        g.add(b);
+      };
+      // a pale patch over the plain band, so the lipids stand on their own
+      for (const side of [-1, 1]) {
+        const wide = n * STEP + 0.02;
+        const patch = mesh(new THREE.PlaneGeometry(wide, HALF * 2 + 0.09), 0xfbe6da, 92.5);
+        patch.position.set(side * (B.W - wide / 2), 0, 0);
+        for (let k = 0; k < n; k++) {
+          const x = side * (B.W - (k + 0.5) * STEP - 0.01);
+          for (const leaf of [-1, 1]) {
+            tail(x, leaf * (HALF - 0.03), leaf * 0.02, -0.02);
+            tail(x, leaf * (HALF - 0.03), leaf * 0.02, 0.02);
+            mesh(rimG, 0x0d1b26, 93.5).position.set(x, leaf * HALF, 0);
+            mesh(head, 0xd4583a, 94).position.set(x, leaf * HALF, 0);
+          }
+        }
+      }
+    }
     g.add(frameLines(B));
     const label = (text, x, y, h, parent = g) => { const s = textSprite(text, 103, text !== PANEL_TITLE); s.scale.set(h * s.userData.aspect, h, 1); s.position.set(x, y, 0); parent.add(s); return s; };
     label(PANEL_TITLE, 0, B.top + 0.13, 0.17);

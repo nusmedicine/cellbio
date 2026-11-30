@@ -72,6 +72,16 @@ def frame(a, s):
     n, v, mid = helix_axis({k: a[k][tm] for k in ('name', 'chain', 'seq', 'xyz')})
     al = np.abs(v @ n) > 0.9
     origin = mid[al].mean(0)
+    # Settle it in the middle of the membrane: the 30 angstrom band with the most oily residues and the fewest charged ones
+    ca = tm & (a['name'] == 'CA') if s.get('all_chains') else (a['chain'] == s['chain']) & (a['name'] == 'CA')
+    h = (xyz[ca] - origin) @ n
+    oily = np.isin(a['resname'][ca], ['LEU', 'ILE', 'VAL', 'PHE', 'MET', 'TRP', 'ALA'])
+    charged = np.isin(a['resname'][ca], ['ASP', 'GLU', 'LYS', 'ARG'])
+    shifts = np.arange(-25, 26)
+    score = [(oily & (np.abs(h - c) < 15)).sum() - 3 * (charged & (np.abs(h - c) < 15)).sum() for c in shifts]
+    best = shifts[int(np.argmax(score))]
+    print(f"  {s['name']}: membrane middle moved {best} A along the normal")
+    origin = origin + best * n
     inside = xyz[res(a, s['chain'], *s['inside'])].mean(0) if 'inside' in s else None
     outside = xyz[res(a, s['chain'], *s['outside'])].mean(0) if 'outside' in s else None
     if s.get('tail_inside') and ((xyz - origin) @ n).max() > -((xyz - origin) @ n).min():
@@ -98,6 +108,26 @@ def picture(p, half):
     ok = (i >= 0) & (i < W) & (j >= 0) & (j < H)
     np.add.at(img, (j[ok], i[ok]), 1.0)
     return ndimage.gaussian_filter(img, BLUR) / (0.055 * PX * PX * 2 * half)     # about 1 inside solid protein
+
+
+def layers(p, half):
+    """The cut face, and behind it the rest of the protein: how much of it there is, and how near the viewer it comes."""
+    cut = picture(p, half)
+    m = p[:, 2] < half
+    i = np.floor(p[m, 0] / PX + W / 2).astype(int)
+    j = np.floor(p[m, 1] / PX + H / 2).astype(int)
+    ok = (i >= 0) & (i < W) & (j >= 0) & (j < H)
+    i, j, z = i[ok], j[ok], p[m, 2][ok]
+    count = np.zeros((H, W), dtype=np.float32)
+    np.add.at(count, (j, i), 1.0)
+    cover = ndimage.gaussian_filter(count, BLUR) / (0.055 * PX * PX * 14)        # about 1 where it is 14 angstroms deep or more
+    near = np.full((H, W), -60.0, dtype=np.float32)
+    np.maximum.at(near, (j, i), z)
+    near = ndimage.grey_dilation(near, size=3)
+    has = (near > -59).astype(np.float32)
+    depth = ndimage.gaussian_filter(np.where(near > -59, near, 0) * 1.0, 1.2) / np.maximum(ndimage.gaussian_filter(has, 1.2), 1e-3)
+    depth = np.clip((depth + 45) / (45 + half), 0, 1)                             # 0 far behind, 1 at the cut
+    return np.stack([np.clip(cut / 1.5, 0, 1), np.clip(cover, 0, 1), depth, np.ones_like(cut)], axis=-1)
 
 
 def spin(p, deg):
@@ -131,7 +161,7 @@ SPEC = [
     dict(name='channel', states=[('5VB2', None), ('5VB8', None)], chain='A', tm=(1, 215), all_chains=True, tail_inside=True, floor=-34, toward=centre('A', 130, 220), through=lambda a: a['xyz'][(a['seq'] >= 1) & (a['seq'] <= 215)].mean(0), half=4),
     dict(name='aquaporin', states=[('4CSK', 'A')], chain='A', inside=(1, 12), half=4, scan=True),
     dict(name='carrier', states=[('4ZWC', 'A'), ('4PYP', 'A')], chain='A', inside=(210, 262), toward=centre('A', 275, 450), through=lambda a: a['xyz'][a['chain'] == 'A'].mean(0), half=4),
-    dict(name='pump', states=[('3WGV', 'ABG'), ('2ZXE', 'ABG')], chain='A', tm=(760, 1000), inside=(380, 590), toward=centre('A', 380, 590), half=10, first_ions=['NA'], second_ions=['K']),
+    dict(name='pump', states=[('3WGV', 'ABG'), ('2ZXE', 'ABG')], chain='A', tm=(760, 1000), inside=(380, 590), toward=centre('A', 380, 590), half=10, keep_x=True, first_ions=['NA'], second_ions=['K']),
     dict(name='cotransporter', states=[('7WMV', 'A'), ('7SLA', 'A')], chain='A', outside=(20, 30), half=4, scan=True),
 ]
 
@@ -160,6 +190,14 @@ def build(folder):
                 deg = best_spin(p, s['half']) if s.get('scan') else 0
                 deg += s.get('turn', 0)
                 p = spin(p, deg)
+                if not s.get('keep_x'):
+                    # slide it sideways so its pore or pocket is on the line the molecules travel along (x = 0)
+                    img = picture(p, s['half'])
+                    cols = ndimage.gaussian_filter1d(img[H // 2 - 9:H // 2 + 9].mean(0), 1.5)
+                    lo, hi = W // 2 - 9, W // 2 + 10
+                    dx = (lo + int(np.argmin(cols[lo:hi])) + 0.5 - W / 2) * PX
+                    print(f"  {s['name']}: pore found {dx:.0f} A from the middle")
+                    p = p - np.array([dx, 0, 0])
                 ca = (a['name'] == 'CA') & (a['chain'] == s['chain'])
                 ref = dict(names=list(a['resname'][ca]), seq=a['seq'][ca], xyz=p[ca])
             else:
@@ -175,7 +213,7 @@ def build(folder):
             p = p + np.array([0, s.get('lift', 0), s.get('z', 0)])
             if 'floor' in s:
                 p = p[p[:, 1] > s['floor']]          # leave off a tail that is there only to help the crystal form
-            pics.append(picture(p, s['half']))
+            pics.append(layers(p, s['half']))
             print(s['name'], id, 'extent y %.0f..%.0f' % (p[:, 1].min(), p[:, 1].max()))
         out[s['name']] = pics
     return out
@@ -189,15 +227,17 @@ if __name__ == '__main__':
         for img in states:
             rgb = np.full((H, W, 3), 235, dtype=np.uint8)
             rgb[H // 2 - 13:H // 2 + 13] = (243, 195, 173)            # the membrane, 40 angstroms thick
-            rgb[img > 0.42] = (20, 30, 40)
-            rgb[img > 0.6] = (80, 150, 190)
+            rgb[img[..., 1] > 0.15] = (20, 30, 40)
+            rgb[img[..., 1] > 0.25] = (60, 110, 140)
+            rgb[img[..., 0] * 1.5 > 0.3] = (20, 30, 40)
+            rgb[img[..., 0] * 1.5 > 0.47] = (110, 180, 215)
             tiles.append(rgb[::-1][20:124])
     sheet = np.concatenate([np.pad(t, ((2, 2), (2, 2), (0, 0)), constant_values=255) for t in tiles], axis=1)
     Image.fromarray(sheet).resize((sheet.shape[1] * 4, sheet.shape[0] * 4), Image.BILINEAR).save(sys.argv[3])
     if sys.argv[2]:
         head, blobs, off = {}, [], 0
         for name, states in pics.items():
-            b = np.clip(np.stack(states) / 1.5 * 255, 0, 255).astype(np.uint8).tobytes()
+            b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
             head[name] = dict(states=len(states), w=W, h=H, at=off, sources=[i for i, _ in next(s for s in SPEC if s['name'] == name)['states']])
             blobs.append(b)
