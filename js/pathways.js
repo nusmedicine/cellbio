@@ -185,7 +185,8 @@ export function createTracer(scene, camera, cell) {
       tf: tok(new THREE.OctahedronGeometry(1), 0x00a6a6),
       hormone: many(2, () => tok(ball, 0xc6e84a, {}, 102)),
       carrier: tok(ball, 0x9fb3c8, {}, 99),
-      rec: many(2, () => tok(ball, 0xc45bd6)),
+      // the receptor has the real outline of the hormone-binding part of the glucocorticoid receptor (see molecules.js)
+      rec: many(2, () => { const m = tok(moleculeGeometry('steroidReceptor', 1 / 22), 0xc45bd6); m.children[0].scale.setScalar(1.16); return m; }),
       chaperone: many(2, () => tok(ball, 0x9aa0a6, {}, 99)),
       ribo: many(2, (_, k) => tok(ball, k ? 0x7f8fd6 : 0x5b6bb5, {}, 99)),   // a ribosome: large and small parts
       effector: many(4, () => tok(dot, 0xff2d9a)),                           // the new protein that carries out the response

@@ -26,6 +26,7 @@ SPEC = [
     dict(name='caspase9', id='1JXQ', keep='AB', color=0xe4e4e4),
     dict(name='caspase7', id='1F1J', keep='AB', color=0xe4e4e4),
     dict(name='ubiquitin', id='1UBQ', color=0xe0457b),
+    dict(name='steroidReceptor', id='1M2Z', keep='A', color=0xe4e4e4),     # the part of the glucocorticoid receptor that holds the hormone
     dict(name='synthase', id='8H9S', drop='J', mem='12345678', matrix='ABCDEF', side=('K', 1), color=0xe08a1e,
          parts={'rotor': '12345678GHI', 'stator': None}, tint={'rotor': 0xc98a2b}, axis_from='12345678'),
 ]
