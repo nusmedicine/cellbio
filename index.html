@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The human cell in 3D</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body class="mode-explore">
+  <header class="topbar">
+    <button id="menuBtn" class="btn mobile-only" aria-label="Show structures list">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <h1>The human cell</h1>
+    <nav class="modes" aria-label="Mode">
+      <button class="btn" id="exploreBtn" aria-pressed="true">Explore</button>
+      <select class="btn" id="pathSel" aria-label="Choose a cell process to watch">
+        <option value="">Cell processes</option>
+      </select>
+    </nav>
+    <span class="spacer"></span>
+    <button id="labelsBtn" class="btn" aria-pressed="true" title="Show or hide labels (L)">Labels</button>
+    <button id="presenterBtn" class="btn desktop-only" aria-pressed="false" title="Presenter view for projecting (P)">Presenter</button>
+  </header>
+
+  <main class="layout">
+    <aside id="sidebar" aria-label="Structures">
+      <p class="eyebrow">Structures</p>
+      <ul id="structList"></ul>
+      <p class="hint">Drag to rotate. Scroll or pinch to zoom. Click a structure to learn about it.</p>
+    </aside>
+
+    <section id="stage">
+      <canvas id="scene"></canvas>
+      <div id="labels" aria-hidden="true"></div>
+      <div id="tooltip" hidden></div>
+      <label id="outlineCtl" title="How solid the cell outline looks">Cell outline
+        <input type="range" id="outline" min="0" max="100" step="5" value="55">
+      </label>
+      <label id="cutCtl" title="How the cell is opened up">Cut
+        <select id="cutSel">
+          <option value="follow">Follows your view</option>
+          <option value="front">Fixed cross-section</option>
+          <option value="corner">Fixed corner</option>
+        </select>
+      </label>
+      <div class="stage-tools">
+        <button id="isolateBtn" class="btn" aria-pressed="false" title="Fade everything except the selected structure">Isolate</button>
+        <button id="resetBtn" class="btn" title="Back to the whole cell">Reset view</button>
+      </div>
+      <div id="scalebar" title="Approximate. The smallest structures are drawn larger than life so you can see them.">
+        <div class="bar"></div><span class="val"></span>
+      </div>
+      <div id="pathbar" hidden>
+        <div class="path-controls">
+          <button id="prevStep" class="btn" aria-label="Previous step">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M9 2 4 7l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button id="playStep" class="btn" aria-label="Play" title="Play or pause (space)">Play</button>
+          <button id="nextStep" class="btn" aria-label="Next step">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m5 2 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="timeline" role="group" aria-label="Stages of this process. Click a stage to jump to it, or drag to move through it." title="Click a stage to jump to it, or drag to move through it"></div>
+          <select id="speedSel" class="btn" aria-label="Animation speed" title="Animation speed">
+            <option value="0.25">Speed 0.25×</option>
+            <option value="0.5">Speed 0.5×</option>
+            <option value="0.75">Speed 0.75×</option>
+            <option value="1">Speed 1×</option>
+          </select>
+          <span id="tally" hidden></span>
+        </div>
+        <p id="stepCaption"></p>
+        <ul id="legend" aria-label="Key to the moving symbols"></ul>
+      </div>
+      <p id="loadError" hidden>The 3D view could not start. Check your internet connection and reload the page.</p>
+    </section>
+
+    <aside id="info" aria-live="polite">
+      <button id="sheetHandle" class="mobile-only" aria-label="Expand or collapse details"></button>
+      <div id="infoBody"></div>
+    </aside>
+  </main>
+  <div id="scrim" hidden></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
