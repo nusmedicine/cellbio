@@ -31,3 +31,43 @@ export function moleculeGeometry(name, scale = ANGSTROM) {
   geo.computeVertexNormals();
   return geo;
 }
+
+// ---------- Cut-through slices, for the flat views ----------
+// data/slices.bin holds, for each membrane protein, a picture of how much protein lies at each point of a thin slab cut
+// through its pore or pocket (y = 0 in the middle of the membrane, outside the cell up). The outline is drawn from it, so
+// the real pore shows as a gap. Some proteins have two pictures, of two real states; the drawing changes from one to the other.
+// Sources: 5VB2 and 5VB8 (sodium channel NavAb, shut and open; bacterial), 4CSK (aquaporin-1), 4ZWC and 4PYP (glucose
+// carriers GLUT3 open outwards, GLUT1 open inwards), 3WGV and 2ZXE (sodium-potassium pump with sodium, with potassium),
+// 7WMV and 7SLA (SGLT1, open outwards and inwards).
+const sbuf = await (await fetch('data/slices.bin')).arrayBuffer();
+const sLen = new Uint32Array(sbuf, 0, 1)[0];
+const sHead = JSON.parse(new TextDecoder().decode(new Uint8Array(sbuf, 4, sLen)));
+
+// A flat drawing of one protein's slice, `perAngstrom` scene units to the angstrom. userData.state(t) sets how far it has
+// changed from its first state to its second; userData.fade(a) how strongly it is drawn.
+export function sliceMesh(name, color, perAngstrom) {
+  const s = sHead.slices[name], n = s.w * s.h;
+  const tex = (k) => {
+    const t = new THREE.DataTexture(new Uint8Array(sbuf, 4 + sLen + s.at + Math.min(k, s.states - 1) * n, n), s.w, s.h, THREE.RedFormat);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  };
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    uniforms: { a: { value: tex(0) }, b: { value: tex(1) }, t: { value: 0 }, fade: { value: 1 }, fill: { value: new THREE.Color(color) }, edge: { value: new THREE.Color(0x0d1b26) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D a, b; uniform float t, fade; uniform vec3 fill, edge; varying vec2 vUv;
+      void main() {
+        float d = mix(texture2D(a, vUv).r, texture2D(b, vUv).r, t) * ${sHead.full.toFixed(2)};
+        float w = fwidth(d) * 0.8;
+        float body = smoothstep(0.30 - w, 0.30 + w, d), inner = smoothstep(0.47 - w, 0.47 + w, d);
+        gl_FragColor = vec4(mix(edge, fill, inner), body * fade);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w * sHead.px * perAngstrom, s.h * sHead.px * perAngstrom), material);
+  m.userData.state = (t) => { material.uniforms.t.value = t; };
+  m.userData.fade = (f) => { material.uniforms.fade.value = f; };
+  return m;
+}

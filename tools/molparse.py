@@ -3,7 +3,7 @@ import shlex
 import numpy as np
 
 
-def read(path):
+def read(path, het=False):
     """Returns (atoms, entities): atoms is a dict of arrays for model 1 protein atoms; entities maps id -> description."""
     lines = open(path, encoding='utf-8').read().split('\n')
     ents = {}
@@ -45,11 +45,15 @@ def read(path):
             i = j
         else:
             i += 1
-    out = {k: [] for k in ('name', 'chain', 'entity', 'seq', 'xyz')}
+    out = {k: [] for k in ('name', 'chain', 'entity', 'seq', 'resname', 'xyz')}
+    hets = {'het_name': [], 'het_xyz': []}
     model0 = None
     for r in rows:
         f = r.split()
         if f[cols['group_PDB']] != 'ATOM':
+            if het and f[cols['label_comp_id']] != 'HOH':
+                hets['het_name'].append(f[cols['label_comp_id']])
+                hets['het_xyz'].append((float(f[cols['Cartn_x']]), float(f[cols['Cartn_y']]), float(f[cols['Cartn_z']])))
             continue
         m = f[cols['pdbx_PDB_model_num']]
         model0 = model0 or m
@@ -63,10 +67,14 @@ def read(path):
         out['name'].append(f[cols['label_atom_id']].strip('"'))
         out['chain'].append(f[cols['auth_asym_id']])
         out['entity'].append(f[cols['label_entity_id']])
+        out['resname'].append(f[cols['label_comp_id']])
         out['seq'].append(int(f[cols['label_seq_id']]) if f[cols['label_seq_id']] != '.' else -1)
         out['xyz'].append((float(f[cols['Cartn_x']]), float(f[cols['Cartn_y']]), float(f[cols['Cartn_z']])))
     for k in out:
         out[k] = np.array(out[k])
+    if het:
+        out['het_name'] = np.array(hets['het_name'])
+        out['het_xyz'] = np.array(hets['het_xyz']).reshape(-1, 3)
     return out, ents
 
 

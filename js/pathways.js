@@ -5,7 +5,7 @@ import { createDivision, MITOSIS_SECONDS } from './division.js';
 import { createMeiosis, MEIOSIS_SECONDS } from './meiosis.js';
 import { createApoptosis, APOPTOSIS_SECONDS } from './apoptosis.js';
 import { createAutophagy, AUTOPHAGY_SECONDS } from './autophagy.js';
-import { moleculeGeometry } from './molecules.js';
+import { moleculeGeometry, sliceMesh } from './molecules.js';
 import { createQuality, QUALITY_SECONDS } from './quality.js';
 
 const V3 = THREE.Vector3;
@@ -1488,6 +1488,16 @@ export function createTracer(scene, camera, cell) {
     const energy = label('Energy', 0, 0, 0.18, world);
     const cotransporter = rocker(5, 0x5b9a45);
     const rock = (pair, open) => { pair[0].rotation.z = 0.2 * open; pair[1].rotation.z = -0.2 * open; };   // open: +1 to the outside, -1 to the cytosol
+    // The proteins are drawn from real structures, each cut through the middle so its pore or pocket shows (see
+    // molecules.js); the rounded lumps above are kept out of sight. The membrane is 0.4 thick here, as 40 angstroms.
+    const REAL = [null, ['channel', 0x4f9db3], ['aquaporin', 0x3b8ed0], ['carrier', 0x8e6bd6], ['pump', 0xd9822b], ['cotransporter', 0x5b9a45]].map((r, k) => {
+      if (!r) return null;
+      const m = sliceMesh(r[0], r[1], 0.01);
+      m.position.set(X[k], 0, 0);
+      m.renderOrder = 96;
+      world.add(m);
+      return m;
+    });
 
     // ---- a key to the molecules of each stage, at the right. How many there are on each side shows the gradient.
     const SODIUM = 0xffc21a, POTASSIUM = 0x35c46a, OXYGEN = 0xe53935, WATER = 0x4fa8e8, SOLUTE = 0xb05a8c;
@@ -1561,7 +1571,7 @@ export function createTracer(scene, camera, cell) {
       world.position.x = -at;
       const near = (k) => k === stage;
       owned.forEach((list, k) => list.forEach(([rim, fill]) => {
-        rim.visible = fill.visible = near(k);
+        rim.visible = fill.visible = near(k) && !REAL[k];
         rim.material.opacity = k === stage ? 1 : 0; fill.material.opacity = k === stage ? 1 : 0.38;   // the others lose their edge and turn pale
       }));
       names.forEach((s, k) => { s.visible = k === stage; });
@@ -1572,6 +1582,7 @@ export function createTracer(scene, camera, cell) {
 
       gate.position.x = X[1];
       rock(carrier, 1); rock(pump, -1); rock(cotransporter, 1);
+      REAL.forEach((m, k) => { if (m) { m.visible = near(k); m.userData.state(0); } });
       flash.visible = energy.visible = false;
       // The numbers on each side are part of the picture: they show the gradient, at the start and at the end of each stage.
       // (Place 3 on each side is the one in line with the opening of a protein, so nothing waits there.)
@@ -1586,6 +1597,7 @@ export function createTracer(scene, camera, cell) {
         // sodium: 10 outside, 1 inside. While the gate is open three pass; it shuts with 7 outside and 4 inside, still a gradient
         const open = ease(seg(t, 0.14, 0.24)) - ease(seg(t, 0.86, 0.96));
         gate.position.x = X[1] + 0.22 * open;
+        REAL[1].userData.state(open);                    // shut, then open
         const FROM = [3, 2, 4], TO = [10, 2, 4];
         for (let j = 0; j < 10; j++) {
           const n = FROM.indexOf(j), f = n >= 0 ? seg(t, 0.28 + 0.17 * n, 0.5 + 0.17 * n) : 0;
@@ -1616,6 +1628,7 @@ export function createTracer(scene, camera, cell) {
           else wait(v.glu[c], 3, u >= 1 ? -1 : 1, FROM[c], now, SUGAR);
         }
         rock(carrier, open);
+        REAL[3].userData.state((1 - open) / 2);          // open to the outside, then to the cytosol
         [1, 5, 10].forEach((at2, k) => wait(v.glu[2 + k], 3, 1, at2, now, SUGAR));
         wait(v.glu[5], 3, -1, 10, now, SUGAR);
       } else if (stage === 4) {
@@ -1625,6 +1638,7 @@ export function createTracer(scene, camera, cell) {
         const out = ease(seg(t, 0.31, 0.37)), back = ease(seg(t, 0.72, 0.78));
         const open = -1 + 2 * out - 2 * back;
         rock(pump, open);
+        REAL[4].userData.state((open + 1) / 2);          // holding sodium (open to the cytosol), then holding potassium
         [0, 1, 2, 4, 5, 6].forEach((at2, k) => wait(v.na[k], 4, 1, at2, now, ION));      // the crowd of sodium outside
         wait(v.na[9], 4, -1, 0, now, ION);                                             // one sodium ion is left inside
         const NA_FROM = [2, 4, 1], NA_TO = [8, 10, 12];
@@ -1675,6 +1689,7 @@ export function createTracer(scene, camera, cell) {
           }
         }
         rock(cotransporter, open);
+        REAL[5].userData.state((1 - open) / 2);
         [0, 6, 7, 8, 9, 10].forEach((at2, k) => wait(v.na[4 + k], 5, 1, at2, now, ION));   // the crowd of sodium outside
         wait(v.glu[7], 5, 1, 13, now, SUGAR);                                              // one glucose is left outside
         [8, 9, 10, 11, 12].forEach((at2, k) => wait(v.glu[2 + k], 5, -1, at2, now, SUGAR)); // the crowd of glucose inside
