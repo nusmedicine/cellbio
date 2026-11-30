@@ -8,6 +8,7 @@
 // afterwards); the small ones drift a short way in or out as they fade.
 import * as THREE from 'three';
 import { ease, seg, mix, createKit } from './divkit.js';
+import { moleculeGeometry } from './molecules.js';
 
 const V3 = THREE.Vector3;
 
@@ -62,9 +63,9 @@ export function createQuality(at, dir) {
   const RIBO = [-1.12, 0.66], EXIT = [-1.12, 0.4], NEST = [-0.8, 0.02], HOME = [-0.66, 0], GOOD = [-1.22, -0.68];
   const early = new THREE.Group();          // what is in play only at the start
   group.add(early);
-  const riboBig = add(ball, solid(0xa9865f), early), riboSmall = add(ball, solid(0xc9a97f), early);
-  riboBig.position.set(RIBO[0], RIBO[1], 0); riboBig.scale.set(0.31, 0.25, 0.27);
-  riboSmall.position.set(RIBO[0], RIBO[1] + 0.3, 0); riboSmall.scale.set(0.25, 0.135, 0.21);
+  // the ribosome has its real shape (see molecules.js): the large subunit below, the small one above, the mRNA between
+  const RIBO_SIZE = 0.0022, real = () => solid(0xffffff, { vertexColors: true, roughness: 0.6 });
+  for (const name of ['riboLarge', 'riboSmall']) add(moleculeGeometry(name, RIBO_SIZE), real(), early).position.set(RIBO[0], RIBO[1] + 0.1, 0);
   const mrna = thread(solid(0xc2384a));
   early.add(mrna.mesh);
   const good = thread(chainMat(), true);
@@ -108,7 +109,8 @@ export function createQuality(at, dir) {
   const fadeLigase = fader(ligase);
   const LIGASE_AT = [0.0, 0.56];             // where it docks, measured from the middle of the protein
   const UB_N = 4, UB_R = 0.085;
-  const ubs = Array.from({ length: UB_N }, () => add(ball, solid(0xe0457b)));
+  const ubGeo = moleculeGeometry('ubiquitin', 1 / 14);        // real ubiquitin, sized so that a scale of 1 makes it about 1 across, like the ball it replaces
+  const ubs = Array.from({ length: UB_N }, (_, k) => { const m = add(ubGeo, solid(0xffffff, { vertexColors: true })); m.rotation.set(k * 1.1, k * 2.3, k * 0.6); return m; });
   const UB_FREE = ubs.map((_, k) => [-0.4 + 0.2 * k, 0.9 + (k % 2 ? 0.07 : 0)]);
 
   // ---------- The proteasome: four rings, and a cap at each end. A quarter of it (top, front) is cut away along its length ----------
@@ -135,9 +137,10 @@ export function createQuality(at, dir) {
       if (s) f.position.set(x, (ri + ro) / 2, 0); else { f.rotation.x = Math.PI / 2; f.position.set(x, 0, (ri + ro) / 2); }
     }
   };
-  ring(-0.33, 0.085, 0.42, 0.1, 0xaab6ee, 0x6577d6); ring(0.33, 0.085, 0.42, 0.1, 0xaab6ee, 0x6577d6);     // the outer rings: narrow gates
-  ring(-0.11, 0.2, 0.42, 0.1, 0x8f9de6, 0x4354b8); ring(0.11, 0.2, 0.42, 0.1, 0x8f9de6, 0x4354b8);         // the inner rings: the chamber where the chain is cut
-  for (const s of [-1, 1]) { ring(s * 0.54, 0.085, 0.35, 0.09, 0xc6b6ee, 0x8a6ccf); ring(s * 0.705, 0.085, 0.26, 0.075, 0xd9cdf5, 0xa387dc); }
+  // The proteasome itself has its real shape (see molecules.js): the barrel, and a cap at each end, with the quarter
+  // nearest the viewer cut away so the chamber shows. The drawn rings above are no longer used.
+  const PROT_SIZE = 1.56 / 452;              // it is 452 angstroms long
+  for (const name of ['protCore', 'protCap']) add(moleculeGeometry(name, PROT_SIZE), solid(0xffffff, { vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), prot);
   const fadeProt = fader(prot);
 
   // ---------- What comes out: peptides, and then single amino acids ----------

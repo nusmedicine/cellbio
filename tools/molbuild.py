@@ -25,6 +25,7 @@ SPEC = [
     # for the simplified cell of apoptosis: pale, so the colour they are given there shows (switched off, switched on)
     dict(name='caspase9', id='1JXQ', keep='AB', color=0xe4e4e4),
     dict(name='caspase7', id='1F1J', keep='AB', color=0xe4e4e4),
+    dict(name='ubiquitin', id='1UBQ', color=0xe0457b),
     dict(name='synthase', id='8H9S', drop='J', mem='12345678', matrix='ABCDEF', side=('K', 1), color=0xe08a1e,
          parts={'rotor': '12345678GHI', 'stator': None}, tint={'rotor': 0xc98a2b}, axis_from='12345678'),
 ]
@@ -88,7 +89,7 @@ def shade(base, k, n):
     return colorsys.hls_to_rgb(h, l, sat)
 
 
-def surface(xyz, chain, base):
+def surface(xyz, chain, base, VOXEL=VOXEL):
     lo = xyz.min(0) - 4 * VOXEL
     shape = np.ceil((xyz.max(0) - lo) / VOXEL).astype(int) + 4
     grid = np.zeros(shape, dtype=np.float32)
@@ -147,6 +148,57 @@ for s in SPEC:
                             idx=put(f.astype(np.uint32)),
                             box=[[round(float(x), 1) for x in v.min(0)], [round(float(x), 1) for x in v.max(0)]])
         print(name, s['id'], len(v), 'verts', len(f), 'tris', 'box', header[name]['box'])
+
+
+def store(name, source, v, f, colors):
+    header[name] = dict(source=source, verts=len(v), tris=len(f), pos=put(np.round(v * 8).astype(np.int16)),
+                        col=put(np.round(colors * 255).astype(np.uint8)), idx=put(f.astype(np.uint32)),
+                        box=[[round(float(x), 1) for x in v.min(0)], [round(float(x), 1) for x in v.max(0)]])
+    print(name, source, len(v), 'verts', len(f), 'tris', 'box', header[name]['box'])
+
+
+# ---- the proteasome: its long axis along x, with the quarter nearest the viewer (top, front) cut away along its
+# length, so the chamber inside can be seen. The barrel in the middle and the cap at each end are separate pieces.
+a, _ = read(f"{sys.argv[1]}/5GJR.cif")
+p = a['xyz'] - a['xyz'].mean(0)
+w, e = np.linalg.eigh(np.cov(p.T))
+p = p @ e[:, ::-1]
+axis = np.stack([p[:, 1], p[:, 2]], axis=1)
+# centre the barrel's own axis on y = z = 0, using the middle stretch only
+mid = np.abs(p[:, 0]) < 60
+p[:, 1] -= p[mid, 1].mean(); p[:, 2] -= p[mid, 2].mean()
+keep = ~((p[:, 1] > 0) & (p[:, 2] > 0))
+core = np.abs(p[:, 0]) < 78
+print('proteasome: length %.0f..%.0f, barrel radius %.0f' % (p[:, 0].min(), p[:, 0].max(), np.percentile(np.hypot(p[mid, 1], p[mid, 2]), 98)))
+store('protCore', '5GJR', *surface(p[keep & core], a['chain'][keep & core], 0x8f9de6, 6.0))
+store('protCap', '5GJR', *surface(p[keep & ~core], a['chain'][keep & ~core], 0xc6b6ee, 6.0))
+
+# ---- the ribosome: small subunit up, large subunit down; one piece each
+a, _ = read(f"{sys.argv[1]}/6QZP.cif")
+rna = np.isin(a['resname'], ['A', 'C', 'G', 'U'])
+sizes = {}
+for c in set(a['chain'][rna]):
+    sizes[c] = int(((a['chain'] == c) & rna & (a['name'] == 'P')).sum())
+big, small = sorted(sizes, key=sizes.get, reverse=True)[:2]
+cb, cs = a['xyz'][a['chain'] == big].mean(0), a['xyz'][a['chain'] == small].mean(0)
+y = (cs - cb) / np.linalg.norm(cs - cb)
+centre = a['xyz'].mean(0)
+p = a['xyz'] - centre
+flat = p - np.outer(p @ y, y)
+w, e = np.linalg.eigh(np.cov(flat.T))
+x = e[:, -1] - (e[:, -1] @ y) * y
+x /= np.linalg.norm(x)
+p = p @ np.stack([x, y, np.cross(x, y)], axis=1)
+# each chain belongs to the subunit whose RNA it is nearer
+tb, ts = cKDTree(a['xyz'][(a['chain'] == big)][::10]), cKDTree(a['xyz'][(a['chain'] == small)][::10])
+is_small = np.zeros(len(p), bool)
+for c in set(a['chain']):
+    m = a['chain'] == c
+    q = a['xyz'][m][::5]
+    is_small[m] = np.median(ts.query(q)[0]) < np.median(tb.query(q)[0])
+print('ribosome: rRNA chains %s (%d) and %s (%d); spans' % (big, sizes[big], small, sizes[small]), np.round(p.min(0)), np.round(p.max(0)), 'small subunit atoms', int(is_small.sum()))
+store('riboLarge', '6QZP', *surface(p[~is_small], a['chain'][~is_small], 0xa9865f, 6.0))
+store('riboSmall', '6QZP', *surface(p[is_small], a['chain'][is_small], 0xc9a97f, 6.0))
 
 h = json.dumps(dict(unit=0.125, meshes=header)).encode()
 h += b' ' * ((-len(h)) % 4)
