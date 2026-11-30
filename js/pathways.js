@@ -5,6 +5,7 @@ import { createDivision, MITOSIS_SECONDS } from './division.js';
 import { createMeiosis, MEIOSIS_SECONDS } from './meiosis.js';
 import { createApoptosis, APOPTOSIS_SECONDS } from './apoptosis.js';
 import { createAutophagy, AUTOPHAGY_SECONDS } from './autophagy.js';
+import { moleculeGeometry } from './molecules.js';
 import { createQuality, QUALITY_SECONDS } from './quality.js';
 
 const V3 = THREE.Vector3;
@@ -259,7 +260,7 @@ export function createTracer(scene, camera, cell) {
   // It is a framed view fixed to the screen, like the other magnified views; its proteins are solid shapes drawn flat.
   const mag = new THREE.Group();
   mag.visible = false;
-  const X = { I: -1.25, III: -0.4, IV: 0.35, S: 1.3 }; // where each protein sits along the membrane
+  const X = { I: -1.2, III: -0.3, IV: 0.37, S: 1.62, C: 0.05, P: 0.13 }; // where each protein sits along the membrane (C: cytochrome c; P: how far from the middle of ATP synthase its proton channel is)
   const magT = {};
   {
     const solid = (geo, color, x, y, sx = 1, sy = 1, sz = 1, parent = mag) => {
@@ -270,29 +271,39 @@ export function createTracer(scene, camera, cell) {
       parent.add(m);
       return m;
     };
-    const blob = new THREE.SphereGeometry(1, 24, 16);
-    solid(new THREE.BoxGeometry(3.5, 0.28, 0.8), 0xe98363, 0, 0);            // the membrane
-    solid(blob, 0x6f8fd6, X.I, -0.1, 0.26, 0.42, 0.3);                        // complex I, with its arm in the matrix
-    solid(blob, 0x6f8fd6, X.I - 0.22, -0.42, 0.3, 0.17, 0.25);
-    solid(blob, 0x5aa6c8, X.III, -0.04, 0.2, 0.36, 0.28);                     // complex III
-    solid(blob, 0x4fb3a5, X.IV, -0.03, 0.2, 0.3, 0.28);                       // complex IV
-    solid(blob, 0xd45a5a, -0.03, 0.2, 0.07, 0.07, 0.07);                      // cytochrome c, on the outer face
-    // ATP synthase: a rotor in the membrane, a stalk, and a head in the matrix
+    // The proteins have their real shapes (see molecules.js), all to one scale. They are solid bodies, so unlike the
+    // flat symbols they are drawn with depth: the depth left by the cell behind is cleared just before them.
+    const wipe = new THREE.Mesh(new THREE.PlaneGeometry(0.001, 0.001), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+    wipe.renderOrder = 94.9;
+    wipe.frustumCulled = false;
+    wipe.onBeforeRender = (renderer) => renderer.clearDepth();
+    mag.add(wipe);
+    const real = (name, x, y, parent = mag) => {
+      const m = new THREE.Mesh(moleculeGeometry(name), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, transparent: true }));
+      m.renderOrder = 95;
+      m.position.set(x, y, 0);
+      parent.add(m);
+      return m;
+    };
+    // the membrane: drawn behind the proteins' middles, so the parts of them that cross it can be seen
+    // and again, faintly, in front of them, so those parts look embedded in it
+    const sheet = (opacity, order) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(4.16, 0.2), new THREE.MeshBasicMaterial({ color: 0xe98363, transparent: true, opacity, depthTest: false, depthWrite: false }));
+      m.renderOrder = order;
+      mag.add(m);
+    };
+    sheet(1, 94.5);
+    sheet(0.3, 96);
+    real('c1', X.I, 0);
+    real('c3', X.III, 0);
+    real('c4', X.IV, 0);
+    real('cytc', X.C, 0.18);
+    // ATP synthase: the ring in the membrane and the stalk turn together; the head and its side arm stay still
     magT.rotor = new THREE.Group();
     magT.rotor.position.set(X.S, 0, 0);
     mag.add(magT.rotor);
-    const rotorMat = new THREE.MeshStandardMaterial({ color: 0xc98a2b, roughness: 0.5, flatShading: true, depthTest: false, depthWrite: false, transparent: true });
-    magT.rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.32, 8), rotorMat));
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.36, 6), rotorMat);
-    stalk.position.y = -0.3;
-    magT.rotor.add(stalk);
-    magT.rotor.traverse((o) => { o.renderOrder = 95; });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const lobe = solid(blob, i % 2 ? 0xf2a23a : 0xe08a1e, X.S + Math.cos(a) * 0.13, -0.5, 0.13, 0.19, 0.13);
-      lobe.position.z = Math.sin(a) * 0.13;
-    }
-    solid(new THREE.BoxGeometry(0.05, 0.62, 0.05), 0x9a6a20, X.S + 0.3, -0.26);  // the arm that holds the head still
+    real('rotor', 0, 0, magT.rotor);
+    real('stator', X.S, 0);
 
     // text
     const label = (text, x, y, h = 0.15) => {
@@ -305,9 +316,9 @@ export function createTracer(scene, camera, cell) {
     label(MAG_TEXT.title, 0, 1.33, 0.17);
     label(MAG_TEXT.above, -1.2, 1.02, 0.16);
     label(MAG_TEXT.below, -1.7, -1.3, 0.16);
-    label(MAG_TEXT.membrane, 0.83, 0, 0.12);
+    label(MAG_TEXT.membrane, 0.99, 0, 0.12);
     magT.chainLabel = label(MAG_TEXT.chain, -0.2, -0.84, 0.17);
-    magT.synthaseLabel = label(MAG_TEXT.synthase, 1.55, 0.42, 0.15);
+    magT.synthaseLabel = label(MAG_TEXT.synthase, X.S - 0.1, 0.5, 0.15);
 
     // symbols that move within the magnified view (positions are in its local axes)
     magT.carrier = many(2, () => tok(ball, 0x00c2c7, {}, 100, mag));
@@ -319,14 +330,14 @@ export function createTracer(scene, camera, cell) {
     magT.atp = many(6, () => tok(new THREE.OctahedronGeometry(0.09), 0xffb300, {}, 100, mag));
     // the route of an electron pair: complex I, through the membrane to III, over the top via cytochrome c, to IV
     magT.wire = new THREE.CatmullRomCurve3([
-      new V3(X.I, -0.3, 0), new V3(X.I, 0, 0), new V3(-0.85, 0, 0), new V3(X.III, 0, 0),
-      new V3(-0.03, 0.22, 0), new V3(X.IV, 0.05, 0), new V3(X.IV, -0.2, 0),
+      new V3(X.I - 0.55, -0.42, 0), new V3(X.I - 0.3, -0.03, 0), new V3(X.I + 0.5, 0, 0), new V3(X.III, 0, 0),
+      new V3(X.C, 0.2, 0), new V3(X.IV, 0.05, 0), new V3(X.IV, -0.2, 0),
     ]);
     // fixed arrows: the electrons' route, where protons are pumped, and the way back through ATP synthase
     magT.chainArrows = new THREE.Group();
     magT.chainArrows.add(arrow(magT.wire.getPoints(40), 0xfff200, 0.55, [0.42, 1], 0.012));
     for (const x of [X.I, X.III, X.IV]) magT.chainArrows.add(arrow([new V3(x, -0.5, 0), new V3(x, 0.4, 0)], 0xffffff, 0.7));
-    magT.flowArrow = arrow([new V3(X.S - 0.45, 0.5, 0), new V3(X.S - 0.1, 0.2, 0), new V3(X.S - 0.1, -0.22, 0), new V3(X.S - 0.6, -0.5, 0)], 0xffffff, 0.7);
+    magT.flowArrow = arrow([new V3(X.S - 0.35, 0.45, 0), new V3(X.S + X.P, 0.2, 0), new V3(X.S + X.P, -0.2, 0), new V3(X.S - 0.45, -0.38, 0)], 0xffffff, 0.7);
     mag.add(magT.chainArrows, magT.flowArrow);
     // where pumped protons come to rest above the membrane
     magT.pool = many(32, (_, i) => new V3(-1.6 + (i % 8) * 0.44 + ((i * 7) % 5) * 0.03, 0.34 + Math.floor(i / 8) * 0.15 + ((i * 3) % 4) * 0.02, ((i * 5) % 7) * 0.05 - 0.15));
@@ -2345,7 +2356,7 @@ export function createTracer(scene, camera, cell) {
           const start = 0.1 + e * 0.2;
           const arriving = seg(t, start - 0.1, start), leaving = seg(t, start, start + 0.12);
           if (leaving < 1 && t > start - 0.1) {
-            const from = L(X.I - 0.6, -1.0), dock = L2(X.I - 0.2, -0.62);
+            const from = L(X.I - 0.75, -1.05), dock = L2(X.I - 0.6, -0.6);
             show(magT.carrier[e], leaving > 0 ? dock.lerp(from, ease(leaving)) : from.lerp(dock, ease(arriving)), 0.08 * (1 - 0.5 * leaving));
           }
           const along = seg(t, start, start + 0.45);
@@ -2374,13 +2385,13 @@ export function createTracer(scene, camera, cell) {
         magT.rotor.rotation.y = u * Math.PI * 9;
         magT.flow.forEach((m, k) => {
           const f = (u * 9 + k / 4) % 1;
-          if (f < 0.35) show(m, L(X.S - 0.45, 0.5).lerp(L2(X.S - 0.1, 0.2), f / 0.35), 0.035);
-          else if (f < 0.65) show(m, L(X.S - 0.1, 0.2 - 0.42 * ((f - 0.35) / 0.3)), 0.035);
-          else show(m, L(X.S - 0.1, -0.22).lerp(L2(X.S - 0.6, -0.5), (f - 0.65) / 0.35), 0.035 * (1 - (f - 0.65) / 0.35));
+          if (f < 0.35) show(m, L(X.S - 0.35, 0.45).lerp(L2(X.S + X.P, 0.2), f / 0.35), 0.035);
+          else if (f < 0.65) show(m, L(X.S + X.P, 0.2 - 0.4 * ((f - 0.35) / 0.3)), 0.035);
+          else show(m, L(X.S + X.P, -0.2).lerp(L2(X.S - 0.45, -0.38), (f - 0.65) / 0.35), 0.035 * (1 - (f - 0.65) / 0.35));
         });
         magT.atp.forEach((m, k) => {
           const a = seg(u, (k + 0.7) / 6.6, (k + 0.7) / 6.6 + 0.2);
-          if (a > 0) show(m, L(X.S, -0.72).lerp(L2(X.S - 0.25 - 0.3 * k, -1.2 - 0.12 * (k % 2)), ease(a)));
+          if (a > 0) show(m, L(X.S, -0.7).lerp(L2(X.S - 0.4 - 0.3 * k, -1.2 - 0.12 * (k % 2)), ease(a)));
         });
         // meanwhile, below the magnified view, ATP streams out of the mitochondrion itself
         const out = seg(t, PULL_BACK, 1);
