@@ -83,6 +83,8 @@ def frame(a, s):
     print(f"  {s['name']}: membrane middle moved {best} A along the normal")
     origin = origin + best * n
     inside = xyz[res(a, s['chain'], *s['inside'])].mean(0) if 'inside' in s else None
+    if 'inside_chain' in s:
+        inside = xyz[a['chain'] == s['inside_chain']].mean(0)
     outside = xyz[res(a, s['chain'], *s['outside'])].mean(0) if 'outside' in s else None
     if s.get('tail_inside') and ((xyz - origin) @ n).max() > -((xyz - origin) @ n).min():
         n = -n
@@ -234,7 +236,43 @@ def build(folder):
             pics.append(layers(p, s['half']))
             print(s['name'], id, 'extent y %.0f..%.0f' % (p[:, 1].min(), p[:, 1].max()))
         out[s['name']] = pics
+    out.update(receptor(folder))
     return out
+
+
+LIFT = 46.0   # the G protein hangs far below the membrane: its picture is centred this far down
+
+
+def receptor(folder):
+    """A receptor at rest and active, and the G protein that docks under the active one, all in one frame."""
+    a = load(folder, '3SN6', 'RABG')
+    s = dict(name='receptor', chain='R', inside_chain='A', toward=lambda a: a['xyz'][a['chain'] == 'B'].mean(0),
+             through=lambda a: a['xyz'][a['chain'] == 'R'].mean(0))
+    # the receptor's own helices only: its chain also carries a lysozyme, added to help it crystallise
+    origin, M = frame(a, s)
+    p = (a['xyz'] - origin) @ M
+    R = a['chain'] == 'R'
+    for comp in sorted(set(a['het_name'])):
+        q = (a['het_xyz'][a['het_name'] == comp] - origin) @ M
+        print(f"    3SN6 {comp:4} x{len(q):<3} at", np.round(q.mean(0)))
+    active = p[R & (p[:, 1] < 30)]
+    gprot = p[~R] + np.array([0, LIFT, 0])
+    ca = (a['name'] == 'CA') & R
+    ref = dict(names=list(a['resname'][ca]), xyz=p[ca])
+    b = load(folder, '2RH1', 'A')
+    cb = b['name'] == 'CA'
+    pairs = [(i, j) for i, j in align(list(b['resname'][cb]), ref['names']) if abs(ref['xyz'][j][1]) < 20]
+    P_, Q_ = b['xyz'][cb][[i for i, _ in pairs]], ref['xyz'][[j for _, j in pairs]]
+    Rm, pc, qc = kabsch(P_, Q_)
+    q = (b['xyz'] - pc) @ Rm + qc
+    print(f"  2RH1 laid over the active receptor using {len(pairs)} residues, rms {np.sqrt((((P_ - pc) @ Rm + qc - Q_) ** 2).sum(1).mean()):.1f} A")
+    for comp in sorted(set(b['het_name'])):
+        h = (b['het_xyz'][b['het_name'] == comp] - pc) @ Rm + qc
+        print(f"    2RH1 {comp:4} x{len(h):<3} at", np.round(h.mean(0)))
+    resting = q[q[:, 1] > -28]
+    print('receptor extents: active y %.0f..%.0f, resting y %.0f..%.0f, G protein y %.0f..%.0f x %.0f..%.0f' % (active[:, 1].min(), active[:, 1].max(), resting[:, 1].min(), resting[:, 1].max(), gprot[:, 1].min() - LIFT, gprot[:, 1].max() - LIFT, gprot[:, 0].min(), gprot[:, 0].max()))
+    cut = np.array([0, 0, 10.0])      # the cut is made a little off the middle, so it passes through the pocket the signal binds in
+    return {'receptor': [layers(resting + cut, 5), layers(active + cut, 5)], 'gprotein': [layers(gprot + cut, 8)]}
 
 
 if __name__ == '__main__':
@@ -257,10 +295,10 @@ if __name__ == '__main__':
         for name, states in pics.items():
             b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
-            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=[i for i, _ in next(s for s in SPEC if s['name'] == name)['states']])
+            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), ['2RH1', '3SN6']))
             blobs.append(b)
             off += len(b)
-        h = json.dumps(dict(px=PX, full=1.5, slices=head)).encode()
+        h = json.dumps(dict(px=PX, full=1.5, lift=LIFT, slices=head)).encode()
         h += b' ' * ((-len(h)) % 4)
         with open(sys.argv[2], 'wb') as out:
             out.write(np.array([len(h)], dtype=np.uint32).tobytes() + h + b''.join(blobs))

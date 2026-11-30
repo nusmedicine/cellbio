@@ -5,7 +5,7 @@ import { createDivision, MITOSIS_SECONDS } from './division.js';
 import { createMeiosis, MEIOSIS_SECONDS } from './meiosis.js';
 import { createApoptosis, APOPTOSIS_SECONDS } from './apoptosis.js';
 import { createAutophagy, AUTOPHAGY_SECONDS } from './autophagy.js';
-import { moleculeGeometry, sliceMesh } from './molecules.js';
+import { moleculeGeometry, sliceMesh, SLICE_LIFT } from './molecules.js';
 import { createQuality, QUALITY_SECONDS } from './quality.js';
 
 const V3 = THREE.Vector3;
@@ -1319,6 +1319,42 @@ export function createTracer(scene, camera, cell) {
     for (const k in trails) trails[k].forEach((lines, i) => lines.forEach((l) => { l.visible = k === id && i === step; }));
   }
 
+  // At the two ends of a view of the plasma membrane it is drawn as what it is made of: phospholipids, heads out and
+  // tails in. W: half the width of the view; HALF: half the thickness of the membrane; share: how much of the width each end takes.
+  const lipidEnds = (g, W, HALF, share = 0.16) => {
+    const flatPiece = (geo, color, order) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
+      m.renderOrder = order;
+      g.add(m);
+      return m;
+    };
+    const EDGE = share * W * 2, STEP = 0.115, n = Math.floor(EDGE / STEP);
+    const head = new THREE.CircleGeometry(0.046, 20), rimG = new THREE.CircleGeometry(0.06, 20);
+    const tail = (x0, y0, y1, lean) => {
+      const pts = [];
+      for (let k = 0; k <= 6; k++) { const f = k / 6; pts.push(new V3(x0 + lean + 0.012 * Math.sin(f * 7 + x0 * 40), y0 + (y1 - y0) * f, 0)); }
+      const seg2 = pts.slice(1).map((p, k) => [pts[k], p]);
+      const b = band(seg2.length, 0x9c3f2a, 93);
+      seg2.forEach(([p, q], k) => b.userData.set(k, p.x, p.y, 0, q.x, q.y, 0, 0.016, 0.4));
+      g.add(b);
+    };
+    // a pale patch over the plain band, so the lipids stand on their own
+    for (const side of [-1, 1]) {
+      const wide = n * STEP + 0.02;
+      const patch = flatPiece(new THREE.PlaneGeometry(wide, HALF * 2 + 0.09), 0xfbe6da, 92.5);
+      patch.position.set(side * (W - wide / 2), 0, 0);
+      for (let k = 0; k < n; k++) {
+        const x = side * (W - (k + 0.5) * STEP - 0.01);
+        for (const leaf of [-1, 1]) {
+          tail(x, leaf * (HALF - 0.03), leaf * 0.02, -0.02);
+          tail(x, leaf * (HALF - 0.03), leaf * 0.02, 0.02);
+          flatPiece(rimG, 0x0d1b26, 93.5).position.set(x, leaf * HALF, 0);
+          flatPiece(head, 0xd4583a, 94).position.set(x, leaf * HALF, 0);
+        }
+      }
+    }
+  };
+
   // ---------- Magnified view of the plasma membrane: a signal arriving at a receptor ----------
   // Local axes: x along the membrane, y up (outside the cell above, cytosol below).
   const DULL_PANEL = new THREE.Color(0x8a8f98);
@@ -1348,20 +1384,22 @@ export function createTracer(scene, camera, cell) {
     label('Magnified view (not to scale)', ...titleAt(where), 0.17);
     label('Outside the cell', upright ? -1.5 : -1.1, upright ? 0.62 : 1.02, 0.15);
     label('Cytosol', upright ? -1.5 : -1.35, upright ? -1.6 : -1.78, 0.15);
-    label('Plasma membrane', upright ? -1.5 : -1.25, upright ? -0.5 : -0.2, 0.12);
-    flat(new THREE.PlaneGeometry(W * 2, 0.09), 0xd4583a, 94);
-    // one receptor: a head outside, a stem through the membrane, and a tail in the cytosol that lights up when active
-    const disc = new THREE.CircleGeometry(1, 36), square = new THREE.PlaneGeometry(1, 1);
-    const piece = (geo, y, sx, sy) => {
-      flat(geo, 0x0d1b26, 95, 0, y).scale.set(sx + 0.02, sy + 0.02, 1);
-      const m = flat(geo, 0x7a4dff, 96, 0, y);
-      m.scale.set(sx, sy, 1);
-      return m;
-    };
-    piece(square, 0, 0.08, 0.95);
-    piece(disc, 0.68, 0.21, 0.32);
-    const tail = piece(disc, -0.7, 0.19, 0.34);
-    const RESTING = new THREE.Color(0x8f7fc4), ACTIVE = new THREE.Color(0x7a4dff);
+    label('Plasma membrane', upright ? -1.0 : -0.95, upright ? -0.66 : 0, 0.12);
+    // the membrane, drawn as in the view of membrane transport, and to the same scale as the proteins (0.5 thick, as 40 angstroms)
+    const HALF = 0.25, PER_A = 0.0125;
+    flat(new THREE.PlaneGeometry(W * 2, HALF * 2), 0xf3c3ad, 91);
+    flat(new THREE.PlaneGeometry(W * 2, 0.07), 0xd4583a, 92, 0, HALF);
+    flat(new THREE.PlaneGeometry(W * 2, 0.07), 0xd4583a, 92, 0, -HALF);
+    lipidEnds(g, W, HALF, 0.1);
+    // The receptor and its relay protein are drawn from real structures, cut through the middle (see molecules.js): the
+    // adrenaline receptor at rest and active, and the G protein that docks under the active receptor.
+    const RESTING = new THREE.Color(0x8f7fc4), ACTIVE = new THREE.Color(0x7a4dff), OFF = new THREE.Color(0x8a8f98), ON = new THREE.Color(0x5fc040);
+    const relayShape = sliceMesh('gprotein', 0x8a8f98, PER_A);
+    relayShape.renderOrder = 95;
+    const receptor = sliceMesh('receptor', 0x8f7fc4, PER_A);
+    receptor.renderOrder = 96;
+    g.add(relayShape, receptor);
+    const POCKET = { x: -0.05, y: 0.11 };                              // where the signal molecule binds, inside the receptor
     v.anchor = tok(ball, 0x7a4dff, {}, 96, g, false);                 // carries the receptor's name tag
     v.ligand = tok(ball, 0xffc21a, {}, 101, g);
     v.relayOff = tok(ball, 0x8a8f98, {}, 100, g);
@@ -1379,16 +1417,24 @@ export function createTracer(scene, camera, cell) {
       } else {
         lig = 1 - ease(seg(t, 0.05, 0.32)); active = 1 - seg(t, 0.36, 0.5); relay = 1 - seg(t, 0.62, 0.72);
       }
-      tail.material.color.copy(RESTING).lerp(ACTIVE, active);
-      tail.scale.set(0.19 * (1 + 0.18 * Math.sin(Math.PI * active)), 0.34 * (1 + 0.18 * Math.sin(Math.PI * active)), 1);
-      show(v.anchor, tmp.set(0, 0.95, 0), 0.001);
-      if (lig > 0) show(v.ligand, tmp.set(mix(-1.2, 0, lig), mix(1.05, 1.08, lig) - 0.02 * lig, 0), 0.17);
+      receptor.userData.state(active);                                // the real change of shape: the cytosol end opens out
+      receptor.userData.tint.copy(RESTING).lerp(ACTIVE, active);
+      show(v.anchor, tmp.set(0, 0.5, 0), 0.001);
+      // the signal molecule comes to a point above the receptor, then down into its pocket
+      if (lig > 0) {
+        const f = Math.min(1, lig / 0.65), d = Math.max(0, (lig - 0.65) / 0.35);
+        show(v.ligand, tmp.set(mix(-1.2, POCKET.x, f), mix(1.05, 0.62, f) + (POCKET.y - 0.62) * d, 0), 0.1);
+      }
       // the relay protein, on the inner face of the membrane, meets the active receptor and is switched on
       const flip = Math.sin(Math.PI * (stage === 4 ? seg(t, 0.62, 0.72) : stage === 1 ? relay : 0));
-      show(relay >= 0.5 ? v.relayOn : v.relayOff, tmp.set(mix(1.05, 0.42, meet), -0.22, 0), 0.15 * (1 + 0.45 * flip));
+      const gx = mix(0.72, 0, meet);                                   // it slides along the inner face and docks under the receptor
+      relayShape.position.set(gx, -SLICE_LIFT * PER_A, 0);
+      relayShape.scale.setScalar(1 + 0.06 * flip);
+      relayShape.userData.tint.copy(relay >= 0.5 ? ON : OFF);
+      show(relay >= 0.5 ? v.relayOn : v.relayOff, tmp.set(gx + 0.15, -0.7, 0), 0.001);   // unseen: carries the name tag
       if (first > 0) {
         v.first.material.color.setHex(0x3f7fd0).lerp(DULL_PANEL, 0.75 * (lit >= 1 ? 0 : 1));
-        show(v.first, tmp.set(mix(1.5, 1.2, first), mix(-1.75, -0.66, first), 0), 0.18 * (1 + 0.3 * Math.sin(Math.PI * lit)));
+        show(v.first, tmp.set(mix(0.4, 1.0, first), mix(-1.8, -1.35, first), 0), 0.18 * (1 + 0.3 * Math.sin(Math.PI * lit)));
       }
     };
     return v;
@@ -1418,34 +1464,7 @@ export function createTracer(scene, camera, cell) {
     plate(B.W * 2, HALF * 2, 0xf3c3ad, 91, 0);               // the oily middle of the bilayer
     plate(B.W * 2, 0.07, 0xd4583a, 92, HALF);                // and its two water-loving faces
     plate(B.W * 2, 0.07, 0xd4583a, 92, -HALF);
-    // At the two ends of the view the membrane is drawn as what it is made of: phospholipids, heads out and tails in.
-    {
-      const EDGE = 0.16 * B.W * 2, STEP = 0.115, n = Math.floor(EDGE / STEP);
-      const head = new THREE.CircleGeometry(0.046, 20), rimG = new THREE.CircleGeometry(0.06, 20);
-      const tail = (x0, y0, y1, lean) => {
-        const pts = [];
-        for (let k = 0; k <= 6; k++) { const f = k / 6; pts.push(new V3(x0 + lean + 0.012 * Math.sin(f * 7 + x0 * 40), y0 + (y1 - y0) * f, 0)); }
-        const seg2 = pts.slice(1).map((p, k) => [pts[k], p]);
-        const b = band(seg2.length, 0x9c3f2a, 93);
-        seg2.forEach(([p, q], k) => b.userData.set(k, p.x, p.y, 0, q.x, q.y, 0, 0.016, 0.4));
-        g.add(b);
-      };
-      // a pale patch over the plain band, so the lipids stand on their own
-      for (const side of [-1, 1]) {
-        const wide = n * STEP + 0.02;
-        const patch = mesh(new THREE.PlaneGeometry(wide, HALF * 2 + 0.09), 0xfbe6da, 92.5);
-        patch.position.set(side * (B.W - wide / 2), 0, 0);
-        for (let k = 0; k < n; k++) {
-          const x = side * (B.W - (k + 0.5) * STEP - 0.01);
-          for (const leaf of [-1, 1]) {
-            tail(x, leaf * (HALF - 0.03), leaf * 0.02, -0.02);
-            tail(x, leaf * (HALF - 0.03), leaf * 0.02, 0.02);
-            mesh(rimG, 0x0d1b26, 93.5).position.set(x, leaf * HALF, 0);
-            mesh(head, 0xd4583a, 94).position.set(x, leaf * HALF, 0);
-          }
-        }
-      }
-    }
+    lipidEnds(g, B.W, HALF);
     g.add(frameLines(B));
     const label = (text, x, y, h, parent = g) => { const s = textSprite(text, 103, text !== PANEL_TITLE); s.scale.set(h * s.userData.aspect, h, 1); s.position.set(x, y, 0); parent.add(s); return s; };
     label(PANEL_TITLE, 0, B.top + 0.13, 0.17);
