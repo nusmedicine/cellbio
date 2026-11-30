@@ -161,7 +161,7 @@ SPEC = [
     dict(name='channel', states=[('5VB2', None), ('5VB8', None)], chain='A', tm=(1, 215), all_chains=True, tail_inside=True, floor=-34, toward=centre('A', 130, 220), through=lambda a: a['xyz'][(a['seq'] >= 1) & (a['seq'] <= 215)].mean(0), half=4),
     dict(name='aquaporin', states=[('4CSK', 'A')], chain='A', inside=(1, 12), half=4, scan=True),
     dict(name='carrier', states=[('4ZWC', 'A'), ('4PYP', 'A')], chain='A', inside=(210, 262), toward=centre('A', 275, 450), through=lambda a: a['xyz'][a['chain'] == 'A'].mean(0), half=4),
-    dict(name='pump', states=[('3WGV', 'ABG'), ('2ZXE', 'ABG')], chain='A', tm=(760, 1000), inside=(380, 590), toward=centre('A', 380, 590), half=10, keep_x=True, first_ions=['NA'], second_ions=['K']),
+    dict(name='pump', states=[('3WGV', 'ABG'), ('2ZXE', 'ABG')], chain='A', tm=(760, 1000), inside=(380, 590), toward=centre('A', 380, 590), half=10, keep_x=True, report=True, first_ions=['NA'], second_ions=['K']),
     dict(name='cotransporter', states=[('7WMV', 'A'), ('7SLA', 'A')], chain='A', outside=(20, 30), half=4, scan=True),
 ]
 
@@ -172,6 +172,11 @@ def load(folder, id, keep):
         m = np.isin(a['chain'], list(keep))
         for k in ('name', 'chain', 'entity', 'seq', 'resname', 'xyz'):
             a[k] = a[k][m]
+        # ions and other bound molecules: only those that belong to the chains kept
+        if len(a['het_xyz']):
+            from scipy.spatial import cKDTree
+            d, _ = cKDTree(a['xyz']).query(a['het_xyz'])
+            a['het_name'], a['het_xyz'] = a['het_name'][d < 5], a['het_xyz'][d < 5]
     return a
 
 
@@ -190,6 +195,7 @@ def build(folder):
                 deg = best_spin(p, s['half']) if s.get('scan') else 0
                 deg += s.get('turn', 0)
                 p = spin(p, deg)
+                shift = np.zeros(3)
                 if not s.get('keep_x'):
                     # slide it sideways so its pore or pocket is on the line the molecules travel along (x = 0)
                     img = picture(p, s['half'])
@@ -197,7 +203,9 @@ def build(folder):
                     lo, hi = W // 2 - 9, W // 2 + 10
                     dx = (lo + int(np.argmin(cols[lo:hi])) + 0.5 - W / 2) * PX
                     print(f"  {s['name']}: pore found {dx:.0f} A from the middle")
-                    p = p - np.array([dx, 0, 0])
+                    shift = np.array([dx, 0, 0])
+                    p = p - shift
+                T = (lambda origin, M, deg, shift: lambda q: spin((q - origin) @ M, deg) - shift)(origin, M, deg, shift)
                 ca = (a['name'] == 'CA') & (a['chain'] == s['chain'])
                 ref = dict(names=list(a['resname'][ca]), seq=a['seq'][ca], xyz=p[ca])
             else:
@@ -209,8 +217,18 @@ def build(folder):
                 common = pairs
                 R, pc, qc = kabsch(P, Q)
                 p = (a['xyz'] - pc) @ R + qc
+                T = (lambda R, pc, qc: lambda q: (q - pc) @ R + qc)(R, pc, qc)
                 print(f"  {id} laid over the first state using {len(common)} residues, rms {np.sqrt((((P - pc) @ R + qc - Q) ** 2).sum(1).mean()):.1f} A")
             p = p + np.array([0, s.get('lift', 0), s.get('z', 0)])
+            if s.get('report'):
+                for comp in sorted(set(a['het_name'])):
+                    q = T(a['het_xyz'][a['het_name'] == comp])
+                    print(f"    {id} {comp:4} x{len(q):<3} at", np.round(q.mean(0)), ' each:', [tuple(np.round(r).astype(int)) for r in q[:4]] if len(q) <= 4 else '')
+                ca = (a['name'] == 'CA') & (a['chain'] == s['chain'])
+                names = list(a['resname'][ca])
+                for k in range(len(names) - 4):
+                    if names[k:k + 5] == ['ASP', 'LYS', 'THR', 'GLY', 'THR']:
+                        print(f"    {id} phosphorylated aspartate at", np.round(T(a['xyz'][ca][k:k + 1])[0]))
             if 'floor' in s:
                 p = p[p[:, 1] > s['floor']]          # leave off a tail that is there only to help the crystal form
             pics.append(layers(p, s['half']))

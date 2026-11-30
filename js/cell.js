@@ -1098,7 +1098,7 @@ export function buildCell() {
     apoPore: { pin: new V3(2.2, -0.3, 0.8), rot: 0, up: [0, 1], side: 'right', box: { W: 1.5, top: 1.4, bottom: -1.4 } },
     apoWheel: { pin: new V3(1.0, 1.65, 0.9), rot: 0, up: [0, 1], side: 'right', box: { W: 1.5, top: 1.4, bottom: -1.4 } },
     qualMag: { pin: qualityAt.clone(), rot: 0, up: [0, 1], side: 'top', share: 0.76, box: { W: 2.45, top: 1.42, bottom: -1.4 } },
-    transMag: { pin: topPoint.clone(), rot: 0, up: [0, 1], side: 'top', share: 0.76, box: { W: 2.45, top: 1.46, bottom: -1.4 } },
+    transMag: { pin: topPoint.clone(), rot: 0, up: [0, 1], side: 'top', share: 0.76, box: { W: 2.45, top: 1.46, bottom: -1.56 } },   // deep enough for the pump, which reaches far into the cytosol
     // meiosis: the long pair of chromosomes, where its chromatids cross (see PAIR in meiosis.js); the view opens part-way through pairing
     crossMag: { pin: new V3(-0.5, 0.85, 0.1), rot: 0, up: [0, 1], side: 'right', box: { W: 1.5, top: 1.5, bottom: -1.45 }, open: 0.4 },
     exoMag: { ...exoMag, at: 0.4 },

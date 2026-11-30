@@ -1511,7 +1511,10 @@ export function createTracer(scene, camera, cell) {
     const SITE = { x: 0.27, y: -0.34 };                                      // on the right half, in the cytosol: where ATP is used
     lump(4, pump[1], 0xd9822b, SITE.x, SITE.y, 0.3, 0.22);
     // where that site is, as the right half rocks
-    const siteAt = (open, out) => { const r = -0.2 * open, c = Math.cos(r), sn = Math.sin(r); out.x = X[4] + 0.12 + SITE.x * c - SITE.y * sn; out.y = SITE.x * sn + SITE.y * c; return out; };
+    // Where things bind on the real pump (from the two structures; see tools/molslice.py): the aspartate that takes the
+    // phosphate, down in the part of the pump that lies in the cytosol, and the ion sites in the middle of the membrane.
+    const siteAt = (open, out) => { const f = (open + 1) / 2; out.x = X[4] + mixn(0.06, 0.22, f); out.y = mixn(-0.71, -0.63, f); return out; };
+    const ION_SITE_Y = -0.07;
     const flash = mesh(new THREE.CircleGeometry(1, 32), 0xfff06a, 94, world);
     const energy = label('Energy', 0, 0, 0.18, world);
     const cotransporter = rocker(5, 0x5b9a45);
@@ -1541,10 +1544,11 @@ export function createTracer(scene, camera, cell) {
       [[[round, SODIUM, 'Sodium ion', 1], [six, BLUE, 'Glucose', 1.3]], []],
     ].forEach((sides, stage) => sides.forEach((items, inside) => items.forEach(([geo, color, name, size], row) => {
       const y = inside ? -0.6 - row * 0.21 : 0.72 - row * 0.21;
-      const text = leftAt(label(name, 0, y, 0.17, world), X[stage] + 1.02);
+      const far = stage === 4 ? 0.4 : 0;                     // beside the pump the key stands further off, clear of the waiting ions
+      const text = leftAt(label(name, 0, y, 0.17, world), X[stage] + 1.02 + far);
       const rim = mesh(geo, 0x0d1b26, 95, world), dot = mesh(geo, color, 96, world);
       rim.scale.setScalar(0.058 * size); dot.scale.setScalar(0.046 * size);
-      rim.position.set(X[stage] + 0.91, y, 0); dot.position.copy(rim.position);
+      rim.position.set(X[stage] + 0.91 + far, y, 0); dot.position.copy(rim.position);
       amounts.push({ stage, parts: [text, rim, dot] });
     })));
 
@@ -1566,7 +1570,7 @@ export function createTracer(scene, camera, cell) {
       const col = j % 7, row = Math.floor(j / 7), id = j * 2.7 + k * 1.3 + (side > 0 ? 0 : 9.1);
       // each jiggles about its own place, never far enough to touch a neighbour (places are 0.21 apart; the widest molecule is 0.14)
       const jig = (p) => (Math.sin(now * 2.3 + id + p) + 0.7 * Math.sin(now * 3.9 + id * 1.9 + p * 2.3) + 0.4 * Math.sin(now * 6.1 + id * 3.1 + p)) / 2.1;
-      out.x = X[k] - 0.63 + col * 0.21 + 0.033 * jig(0);
+      out.x = X[k] - 0.63 + col * 0.21 + 0.033 * jig(0) + (k === 4 ? Math.sign(col - 3) * 0.38 : 0);   // the pump is wide: its ions wait further off
       out.y = side * (0.58 + row * 0.22) + 0.033 * jig(4.2);
       return out;
     };
@@ -1581,17 +1585,18 @@ export function createTracer(scene, camera, cell) {
       else { const u = ease((f - 0.65) / 0.35); place(m, mixn(through, b.x, u), mixn(-side * 0.5, b.y, u), scale); }
     };
     // bound in the pocket of a rocker: carried across as it rocks. `bind`, `rockT`, `free`: progress of each part
-    const carried = (m, k, side, j0, j1, dx, bind, rockT, free, now, scale) => {
+    // `held`: the height of the binding site, where it is the same whichever way the protein is open
+    const carried = (m, k, side, j0, j1, dx, bind, rockT, free, now, scale, held) => {
       spot(k, side, j0, now, a); spot(k, -side, j1, now, b);
-      const sx = X[k] + dx, sy = side * 0.12;
+      const sx = X[k] + dx, sy = held === undefined ? side * 0.12 : held, sy2 = held === undefined ? -sy : held;
       const mouth = side * 0.56;                             // just outside the opening, straight above or below the pocket
       const via = (x0, y0, x1, y1, x2, y2, f) => {           // two straight legs, turning at the mouth
         if (f < 0.5) { const u = ease(f * 2); place(m, mixn(x0, x1, u), mixn(y0, y1, u), scale); }
         else { const u = ease(f * 2 - 1); place(m, mixn(x1, x2, u), mixn(y1, y2, u), scale); }
       };
-      if (free > 0) via(sx, -sy, sx, -mouth, b.x, b.y, free);
+      if (free > 0) via(sx, sy2, sx, -mouth, b.x, b.y, free);
       else if (bind < 1) via(a.x, a.y, sx, mouth, sx, sy, bind);
-      else place(m, sx, mixn(sy, -sy, ease(rockT)), scale);
+      else place(m, sx, mixn(sy, sy2, ease(rockT)), scale);
     };
     v.run = (stage, time) => {
       const now = performance.now() / 1000;
@@ -1674,7 +1679,7 @@ export function createTracer(scene, camera, cell) {
           const m = v.na[6 + k];
           if (t < 0.03) wait(m, 4, -1, NA_FROM[k], now, ION);
           else if (t > 0.5) wait(m, 4, 1, NA_TO[k], now, ION);
-          else carried(m, 4, -1, NA_FROM[k], NA_TO[k], (k - 1) * 0.085, seg(t, 0.03, 0.12), seg(t, 0.31, 0.37), seg(t, 0.41, 0.5), now, ION);
+          else carried(m, 4, -1, NA_FROM[k], NA_TO[k], -0.02 + (k - 1) * 0.085, seg(t, 0.03, 0.12), seg(t, 0.31, 0.37), seg(t, 0.41, 0.5), now, ION, ION_SITE_Y);
         }
         [8, 9, 10, 11, 12].forEach((at2, k) => wait(v.k[k], 4, -1, at2, now, ION));     // the crowd of potassium inside
         wait(v.k[5], 4, 1, 13, now, ION);                                              // one potassium ion is left outside
@@ -1683,11 +1688,11 @@ export function createTracer(scene, camera, cell) {
           const m = v.k[6 + k];
           if (t < 0.54) wait(m, 4, 1, K_FROM[k], now, ION);
           else if (t > 0.93) wait(m, 4, -1, K_TO[k], now, ION);
-          else carried(m, 4, 1, K_FROM[k], K_TO[k], (k - 0.5) * 0.1, seg(t, 0.54, 0.62), seg(t, 0.72, 0.78), seg(t, 0.83, 0.93), now, ION);
+          else carried(m, 4, 1, K_FROM[k], K_TO[k], -0.02 + (k - 0.5) * 0.1, seg(t, 0.54, 0.62), seg(t, 0.72, 0.78), seg(t, 0.83, 0.93), now, ION, ION_SITE_Y);
         }
         // ATP arrives, gives up a phosphate to the pump and leaves as ADP; the phosphate comes off again later
         siteAt(open, a);
-        const P = 0.04, dock = { x: a.x + 0.21, y: a.y - 0.02 }, far = X[4] + 1.75, lane = -0.37;   // ATP stops at `dock`, against the site
+        const P = 0.04, dock = { x: a.x - 0.04, y: a.y - 0.17 }, far = X[4] - 1.75, lane = -1.03;   // ATP comes in low from the left and stops at `dock`, against the site
         if (t < 0.25) {
           const u = ease(seg(t, 0.13, 0.23));
           place(v.atp, mixn(far, dock.x, u), mixn(lane, dock.y, u), 1);
@@ -1695,7 +1700,7 @@ export function createTracer(scene, camera, cell) {
           // a phosphate stays on the pump, and energy is released; what leaves, the way ATP came, is ADP
           const u = ease(seg(t, 0.28, 0.44));
           if (u < 1) place(v.adp, mixn(dock.x, far, u), mixn(dock.y, lane, u), 1 - 0.35 * u);
-          if (t < 0.8) { const w = ease(seg(t, 0.66, 0.8)); place(v.pi, mixn(a.x, far - 0.3, w), mixn(a.y, lane, w), P * (1.25 - 0.9 * w)); }
+          if (t < 0.8) { const w = ease(seg(t, 0.66, 0.8)); place(v.pi, mixn(a.x, far + 0.3, w), mixn(a.y, lane, w), P * (1.25 - 0.9 * w)); }
           const burst = Math.sin(Math.PI * seg(t, 0.25, 0.37));
           flash.visible = burst > 0.02;
           flash.position.set(a.x, a.y, 0); flash.scale.setScalar(0.12 + 0.2 * burst); flash.material.opacity = 0.75 * burst;
