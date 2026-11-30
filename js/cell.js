@@ -1101,13 +1101,12 @@ export function buildCell() {
     transMag: { pin: topPoint.clone(), rot: 0, up: [0, 1], side: 'top', share: 0.76, box: { W: 2.45, top: 1.46, bottom: -1.56 } },   // deep enough for the pump, which reaches far into the cytosol
     // meiosis: the long pair of chromosomes, where its chromatids cross (see PAIR in meiosis.js); the view opens part-way through pairing
     crossMag: { pin: new V3(-0.5, 0.85, 0.1), rot: 0, up: [0, 1], side: 'right', box: { W: 1.5, top: 1.5, bottom: -1.45 }, open: 0.4 },
-    // Secretion has three magnified views in turn: kinesin walking (until kinEnd), SNAREs zipping up (until exoMag.at),
-    // then the vesicle fusing. The first two are plain views to the right of the cell.
-    exoMag: { ...exoMag, at: 0.58 },
-    kinEnd: 0.38,
-    kinMag: { pin: toSurface[1].clone(), rot: 0, up: [0, 1], side: 'right', box: { W: 1.9, top: 1.25, bottom: -1.25 } },
-    // the SNARE view is turned like the view of fusion after it; its own axes have the cytosol up, where that one has the outside up
-    snareMag: { pin: exitPoint.clone(), rot: exoMag.rot + Math.PI, up: [-exoMag.up[0], -exoMag.up[1]], side: 'right', box: { W: 1.7, top: 1.25, bottom: -1.75 } },
+    // Secretion has two magnified views in turn: kinesin walking (until kinEnd), then the vesicle fusing. The first is a
+    // plain view whose frame is the same size on screen as the second's (which is turned on its side), so one takes
+    // over from the other in place.
+    exoMag: { ...exoMag, at: 0.45 },
+    kinEnd: 0.45,
+    kinMag: { pin: toSurface[0].clone(), rot: 0, up: [0, 1], side: 'right', box: { W: 1.575, top: 1.7, bottom: -1.7 } },   // the fusion view's 3.15 by 3.4, turned
     pore: fromNucleus(erDir, NUC_R), erDir,
     sortMag: { ...sortMag, open: 0.3 },   // when it opens in the stage that starts in the whole cell
     cristae: [-0.81, -0.27, 0, 0.27, 0.54, 0.81].map((x, i) => mito(x, -0.06, i % 2 ? -0.12 : 0.12)),
