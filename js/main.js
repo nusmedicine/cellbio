@@ -614,7 +614,7 @@ state.outline = $('#outline').value / 100;
 $('#cutSel').addEventListener('change', (e) => { cell.setCut(e.target.value); applyVisuals(); });
 function setLabels(on) { state.labels = on; $('#labelsBtn').setAttribute('aria-pressed', on); }
 $('#labelsBtn').addEventListener('click', () => setLabels(!state.labels));
-// light or dark: the page follows the device until this button is used, then keeps the choice between visits
+// light or dark: the page opens light (see index.html); this button switches, and the choice is kept between visits
 $('#themeBtn').addEventListener('click', () => {
   const root = document.documentElement;
   const dark = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;

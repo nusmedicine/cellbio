@@ -15,8 +15,10 @@
   }
   </script>
   <script>
-    // the page's own light or dark choice, if one was made: applied before anything is drawn
-    try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* storage is not available */ }
+    // The page opens in light mode, whatever the device is set to, unless dark was chosen here before with the button
+    // in the top bar. This is settled before anything is drawn.
+    document.documentElement.dataset.theme = 'light';
+    try { if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) { /* storage is not available */ }
   </script>
 </head>
 <body class="mode-explore">
