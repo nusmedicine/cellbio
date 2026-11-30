@@ -78,9 +78,10 @@ def orient(a, s):
 def shade(base, k, n):
     r, g, b = ((base >> 16) & 255) / 255, ((base >> 8) & 255) / 255, (base & 255) / 255
     h, l, sat = colorsys.rgb_to_hls(r, g, b)
-    t = ((k * 7) % max(n, 1)) / max(n - 1, 1) if n > 1 else 0.5
-    l = min(0.82, max(0.3, l + (t - 0.5) * 0.26))
-    h = (h + (((k * 5) % 7) / 6 - 0.5) * 0.07) % 1
+    # four shades of the one colour, so neighbouring subunits can be told apart without looking blotchy
+    t = ((k * 3) % 4) / 3 if n > 1 else 0.5
+    l = min(0.8, max(0.34, l + (t - 0.5) * 0.2))
+    h = (h + ((k % 3) - 1) * 0.012) % 1
     return colorsys.hls_to_rgb(h, l, sat)
 
 
