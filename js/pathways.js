@@ -1414,7 +1414,7 @@ export function createTracer(scene, camera, cell) {
     const plate = (w, h, color, order, y) => { mesh(new THREE.PlaneGeometry(w, h), color, order).position.set(0, y, 0); };
     plate(B.W * 2, B.top, 0xdcebf5, 90, B.top / 2);          // outside the cell
     plate(B.W * 2, -B.bottom, 0xf4e3cf, 90, B.bottom / 2);   // cytosol
-    const HALF = 0.2;                                        // half the thickness of the membrane
+    const HALF = 0.25;                                       // half the thickness of the membrane
     plate(B.W * 2, HALF * 2, 0xf3c3ad, 91, 0);               // the oily middle of the bilayer
     plate(B.W * 2, 0.07, 0xd4583a, 92, HALF);                // and its two water-loving faces
     plate(B.W * 2, 0.07, 0xd4583a, 92, -HALF);
@@ -1422,8 +1422,8 @@ export function createTracer(scene, camera, cell) {
     const label = (text, x, y, h, parent = g) => { const s = textSprite(text, 103, text !== PANEL_TITLE); s.scale.set(h * s.userData.aspect, h, 1); s.position.set(x, y, 0); parent.add(s); return s; };
     label(PANEL_TITLE, 0, B.top + 0.13, 0.17);
     const leftAt = (s, x) => { s.position.x = x + s.scale.x / 2; return s; };   // wording that starts at x
-    leftAt(label('Outside the cell', 0, 0.4, 0.16), -B.W + 0.14);
-    leftAt(label('Cytosol', 0, -0.4, 0.16), -B.W + 0.14);
+    leftAt(label('Outside the cell', 0, 0.47, 0.16), -B.W + 0.14);
+    leftAt(label('Cytosol', 0, -0.47, 0.16), -B.W + 0.14);
     const GAP = 1.25, X = [0, 1, 2, 3, 4, 5].map((k) => k * GAP);   // where each way across sits along the membrane
     const names = ['Simple diffusion', 'Channel', 'Water channel', 'Carrier', 'Pump', 'Cotransporter'].map((n, k) => leftAt(label(n, 0, B.top - 0.2, 0.25), -B.W + 0.14));
     // what is happening, step by step, along the bottom: [until this point in the stage, wording]
@@ -1489,10 +1489,10 @@ export function createTracer(scene, camera, cell) {
     const cotransporter = rocker(5, 0x5b9a45);
     const rock = (pair, open) => { pair[0].rotation.z = 0.2 * open; pair[1].rotation.z = -0.2 * open; };   // open: +1 to the outside, -1 to the cytosol
     // The proteins are drawn from real structures, each cut through the middle so its pore or pocket shows (see
-    // molecules.js); the rounded lumps above are kept out of sight. The membrane is 0.4 thick here, as 40 angstroms.
+    // molecules.js); the rounded lumps above are kept out of sight. The membrane is 0.5 thick here, as 40 angstroms.
     const REAL = [null, ['channel', 0x4f9db3], ['aquaporin', 0x3b8ed0], ['carrier', 0x8e6bd6], ['pump', 0xd9822b], ['cotransporter', 0x5b9a45]].map((r, k) => {
       if (!r) return null;
-      const m = sliceMesh(r[0], r[1], 0.01);
+      const m = sliceMesh(r[0], r[1], 0.0125);
       m.position.set(X[k], 0, 0);
       m.renderOrder = 96;
       world.add(m);
@@ -1539,7 +1539,7 @@ export function createTracer(scene, camera, cell) {
       // each jiggles about its own place, never far enough to touch a neighbour (places are 0.21 apart; the widest molecule is 0.14)
       const jig = (p) => (Math.sin(now * 2.3 + id + p) + 0.7 * Math.sin(now * 3.9 + id * 1.9 + p * 2.3) + 0.4 * Math.sin(now * 6.1 + id * 3.1 + p)) / 2.1;
       out.x = X[k] - 0.63 + col * 0.21 + 0.033 * jig(0);
-      out.y = side * (0.5 + row * 0.22) + 0.033 * jig(4.2);
+      out.y = side * (0.58 + row * 0.22) + 0.033 * jig(4.2);
       return out;
     };
     const a = { x: 0, y: 0 }, b = { x: 0, y: 0 };
@@ -1548,15 +1548,15 @@ export function createTracer(scene, camera, cell) {
     // from a place on one side to a place on the other, straight through the membrane at x = through
     const crossing = (m, k, side, j0, j1, through, f, now, scale) => {
       spot(k, side, j0, now, a); spot(k, -side, j1, now, b);
-      if (f < 0.35) { const u = ease(f / 0.35); place(m, mixn(a.x, through, u), mixn(a.y, side * 0.44, u), scale); }
-      else if (f < 0.65) place(m, through, mixn(side * 0.44, -side * 0.44, (f - 0.35) / 0.3), scale);
-      else { const u = ease((f - 0.65) / 0.35); place(m, mixn(through, b.x, u), mixn(-side * 0.44, b.y, u), scale); }
+      if (f < 0.35) { const u = ease(f / 0.35); place(m, mixn(a.x, through, u), mixn(a.y, side * 0.5, u), scale); }
+      else if (f < 0.65) place(m, through, mixn(side * 0.5, -side * 0.5, (f - 0.35) / 0.3), scale);
+      else { const u = ease((f - 0.65) / 0.35); place(m, mixn(through, b.x, u), mixn(-side * 0.5, b.y, u), scale); }
     };
     // bound in the pocket of a rocker: carried across as it rocks. `bind`, `rockT`, `free`: progress of each part
     const carried = (m, k, side, j0, j1, dx, bind, rockT, free, now, scale) => {
       spot(k, side, j0, now, a); spot(k, -side, j1, now, b);
-      const sx = X[k] + dx, sy = side * 0.1;
-      const mouth = side * 0.5;                              // just outside the opening, straight above or below the pocket
+      const sx = X[k] + dx, sy = side * 0.12;
+      const mouth = side * 0.56;                             // just outside the opening, straight above or below the pocket
       const via = (x0, y0, x1, y1, x2, y2, f) => {           // two straight legs, turning at the mouth
         if (f < 0.5) { const u = ease(f * 2); place(m, mixn(x0, x1, u), mixn(y0, y1, u), scale); }
         else { const u = ease(f * 2 - 1); place(m, mixn(x1, x2, u), mixn(y1, y2, u), scale); }
