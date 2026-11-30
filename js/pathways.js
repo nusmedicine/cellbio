@@ -952,7 +952,8 @@ export function createTracer(scene, camera, cell) {
         holder.userData = { rim, fill };
         return holder;
       };
-      label(PANEL_TITLE, 0, B.top + 0.13, 0.17);
+      // the title goes above the view on screen, whichever way the view is turned
+      if (where.up[0]) label(PANEL_TITLE, where.up[0] * (B.W + 0.14), (B.top + B.bottom) / 2, 0.17); else label(PANEL_TITLE, 0, B.top + 0.13, 0.17);
       return { g, B, mesh, plate, label, leftAt, piece };
     };
 
@@ -1390,11 +1391,20 @@ export function createTracer(scene, camera, cell) {
       const lower = [-1, 1].map((s) => { const m = real('snareT', 0xd9822b, 96); m.scale.x = -s; return m; });
       const upper = [-1, 1].map((s) => { const m = real('snareV', 0x2e9d8f, 97); m.scale.x = -s; return m; });
       const REST = PM + HALF + 0.03 + 18 * PER;                           // how high the strands on the membrane lie
+      // The view is turned to match the view of fusion that follows it (the membrane upright, the cytosol to the left),
+      // so its wording is placed by where it falls on screen: `up` is the side of the view that is uppermost there.
+      const up = marks.snareMag.up[0], mid = (B.top + B.bottom) / 2;
       label('Vesicle', 0, B.top - 0.42, 0.16);
-      leftAt(label('Plasma membrane', 0, PM, 0.13), -B.W + 0.1);
-      leftAt(label('Outside the cell', 0, B.bottom + 0.14, 0.14), -B.W + 0.1);
-      const before = label('SNARE proteins: one strand on the vesicle, three on the membrane', 0, B.top - 0.14, 0.13);
-      const after = label('The strands zip together and pull the membranes close', 0, B.top - 0.14, 0.14);
+      if (up) {
+        label('Plasma membrane', -up * (B.W - 0.14), PM, 0.13);
+        label('Outside the cell', up * (B.W - 0.42), (PM - HALF + B.bottom) / 2, 0.14);
+      } else {
+        leftAt(label('Plasma membrane', 0, PM, 0.13), -B.W + 0.1);
+        leftAt(label('Outside the cell', 0, B.bottom + 0.14, 0.14), -B.W + 0.1);
+      }
+      const noteAt = up ? [up * (B.W - 0.14), mid] : [0, B.top - 0.14];
+      const before = label('SNARE proteins: one strand on the vesicle, three on the membrane', ...noteAt, 0.13);
+      const after = label('The strands zip together and pull the membranes close', ...noteAt, 0.14);
       return { group: g, run: (t) => {
         const zip = ease(seg(t, 0.25, 0.85)), tilt = mixn(0.55, 0, zip);
         const pivotY = mixn(REST + 0.5, REST, zip);                      // where each vesicle strand is anchored

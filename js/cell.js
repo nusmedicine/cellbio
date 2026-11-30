@@ -1106,7 +1106,8 @@ export function buildCell() {
     exoMag: { ...exoMag, at: 0.58 },
     kinEnd: 0.38,
     kinMag: { pin: toSurface[1].clone(), rot: 0, up: [0, 1], side: 'right', box: { W: 1.9, top: 1.25, bottom: -1.25 } },
-    snareMag: { pin: exitPoint.clone(), rot: 0, up: [0, 1], side: 'right', box: { W: 1.7, top: 1.25, bottom: -1.25 } },
+    // the SNARE view is turned like the view of fusion after it; its own axes have the cytosol up, where that one has the outside up
+    snareMag: { pin: exitPoint.clone(), rot: exoMag.rot + Math.PI, up: [-exoMag.up[0], -exoMag.up[1]], side: 'right', box: { W: 1.7, top: 1.25, bottom: -1.75 } },
     pore: fromNucleus(erDir, NUC_R), erDir,
     sortMag: { ...sortMag, open: 0.3 },   // when it opens in the stage that starts in the whole cell
     cristae: [-0.81, -0.27, 0, 0.27, 0.54, 0.81].map((x, i) => mito(x, -0.06, i % 2 ? -0.12 : 0.12)),
