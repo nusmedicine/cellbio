@@ -242,6 +242,7 @@ def build(folder):
     out.update(receptor(folder))
     out.update(apoptosome(folder))
     out.update(apoptosis_parts(folder))
+    out.update(ribosome_on_er(folder))
     return out
 
 
@@ -320,6 +321,40 @@ def apoptosis_parts(folder):
     return out
 
 
+META = {}      # for pictures on a grid of their own: angstroms per pixel, and how far up the picture's middle is
+
+
+def ribosome_on_er(folder):
+    """A ribosome making a protein on the ER membrane, cut down the middle, with the channel it sits on (Sec61)."""
+    global PX, W, H
+    a, ents = read(f'{folder}/3J7R.cif')
+    sec_ents = [e for e, d in ents.items() if 'sec61' in d.lower()]
+    sec = np.isin(a['entity'], sec_ents)
+    chains = sorted(set(a['chain'][sec]), key=lambda c: -(a['chain'] == c).sum())
+    alpha = a['chain'] == chains[0]
+    n, v, mid = helix_axis({k: a[k][alpha] for k in ('name', 'chain', 'seq', 'xyz')})
+    origin = mid[np.abs(v @ n) > 0.9].mean(0)
+    if (a['xyz'][~sec].mean(0) - origin) @ n < 0:
+        n = -n                                      # the ribosome, in the cytosol, is up
+    rna = np.isin(a['resname'], ['A', 'C', 'G', 'U']) & (a['name'] == 'P')
+    sizes = {c: int(((a['chain'] == c) & rna).sum()) for c in set(a['chain'][rna])}
+    big, small = sorted(sizes, key=sizes.get, reverse=True)[:2]
+    to_small = a['xyz'][a['chain'] == small].mean(0) - origin
+    x = unit(to_small - (to_small @ n) * n)
+    M = np.stack([x, n, np.cross(x, n)], axis=1)
+    p = (a['xyz'] - origin) @ M
+    print('ribosome on the ER: Sec61 chains', chains, '; ribosome spans x %.0f..%.0f y %.0f..%.0f; small subunit centre' % (p[~sec, 0].min(), p[~sec, 0].max(), p[~sec, 1].min(), p[~sec, 1].max()), np.round(to_small @ M))
+    old = (PX, W, H)
+    PX, W, H = 3.0, 128, 128
+    lift = 150.0
+    META['ribosomeCut'] = dict(px=PX, lift=lift)
+    META['sec61'] = dict(px=PX, lift=lift)
+    down = np.array([0, lift, 0])
+    out = {'ribosomeCut': [layers(p[~sec] - down, 9)], 'sec61': [layers(p[sec] - down, 9)]}
+    PX, W, H = old
+    return out
+
+
 LIFT = 46.0   # the G protein hangs far below the membrane: its picture is centred this far down
 
 
@@ -361,6 +396,8 @@ if __name__ == '__main__':
     tiles = []
     for name, states in pics.items():
         for img in states:
+            if img.shape[:2] != (H, W):
+                continue
             rgb = np.full((H, W, 3), 235, dtype=np.uint8)
             rgb[H // 2 - 13:H // 2 + 13] = (243, 195, 173)            # the membrane, 40 angstroms thick
             rgb[img[..., 1] > 0.15] = (20, 30, 40)
@@ -375,7 +412,7 @@ if __name__ == '__main__':
         for name, states in pics.items():
             b = np.round(np.stack(states) * 255).astype(np.uint8).tobytes()
             b += bytes((-len(b)) % 4)
-            head[name] = dict(states=len(states), w=W, h=H, at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL'], 'bax': ['4BDU'], 'cytc': ['3ZCF']}.get(name, ['2RH1', '3SN6'])))
+            head[name] = dict(states=len(states), w=int(states[0].shape[1]), h=int(states[0].shape[0]), **META.get(name, {}), at=off, sources=next(([i for i, _ in s['states']] for s in SPEC if s['name'] == name), {'apaf': ['3JBT'], 'caspaseA': ['1JXQ'], 'caspaseB': ['1JXQ'], 'guard': ['3FDL'], 'signal': ['3FDL'], 'bax': ['4BDU'], 'cytc': ['3ZCF'], 'ribosomeCut': ['3J7R'], 'sec61': ['3J7R']}.get(name, ['2RH1', '3SN6'])))
             blobs.append(b)
             off += len(b)
         h = json.dumps(dict(px=PX, full=1.5, lift=LIFT, slices=head)).encode()

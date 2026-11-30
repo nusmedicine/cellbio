@@ -788,22 +788,20 @@ export function createTracer(scene, camera, cell) {
       label('Inside the rough ER', -1.0, -1.78, 0.15);
       label('ER membrane', 1.25, -0.16, 0.12);
     }
-    label('Ribosome', 0.72, 0.36, 0.14);
+    label('Ribosome', 1.1, 0.3, 0.14);
     label('Channel', -0.42, -0.2, 0.11);
     // the membrane, with a channel under the ribosome
-    flat(new THREE.PlaneGeometry(W - 0.07, 0.09), 0x3f7fd0, 94, -(W + 0.07) / 2, 0);
-    flat(new THREE.PlaneGeometry(W - 0.07, 0.09), 0x3f7fd0, 94, (W + 0.07) / 2, 0);
-    flat(new THREE.PlaneGeometry(0.035, 0.24), 0x7a4dff, 95, -0.09, 0);
-    flat(new THREE.PlaneGeometry(0.035, 0.24), 0x7a4dff, 95, 0.09, 0);
-    // the ribosome: a large subunit on the membrane and a small one above, with the mRNA between them
-    const disc = new THREE.CircleGeometry(1, 40);
-    const oval = (color, y, sx, sy) => {
-      flat(disc, 0x0d1b26, 94, 0, y).scale.set(sx + 0.015, sy + 0.015, 1);
-      flat(disc, color, 95, 0, y).scale.set(sx, sy, 1);
-    };
-    oval(0x5b6bb5, 0.28, 0.42, 0.22);
-    oval(0x7f8fd6, 0.62, 0.33, 0.13);
-    flat(new THREE.PlaneGeometry(W * 2, 0.035), 0xe0302a, 96, 0, 0.5);
+    flat(new THREE.PlaneGeometry(W - 0.11, 0.16), 0x3f7fd0, 94, -(W + 0.11) / 2, 0);
+    flat(new THREE.PlaneGeometry(W - 0.11, 0.16), 0x3f7fd0, 94, (W + 0.11) / 2, 0);
+    // The ribosome and the channel are drawn from a real structure of a ribosome at work on the ER membrane, cut down
+    // the middle (see molecules.js): the large subunit sits on the channel, the small subunit is above and to one side.
+    for (const [name, color, order] of [['ribosomeCut', 0x5b6bb5, 95], ['sec61', 0x7a4dff, 95.5]]) {
+      const m = sliceMesh(name, color, 0.004);
+      m.position.set(0, m.userData.lift * 0.004, 0);
+      m.renderOrder = order;
+      g.add(m);
+    }
+    flat(new THREE.PlaneGeometry(W * 2, 0.035), 0xe0302a, 96, 0, 0.6);     // the mRNA, between the two subunits
 
     const NB = 14;
     r.codon = many(16, () => tok(ball, 0xe0302a, {}, 97, g));       // marks on the mRNA, to show it sliding
@@ -816,16 +814,16 @@ export function createTracer(scene, camera, cell) {
     const mix = (x, y, f) => x + (y - x) * f;
     r.run = (t) => {
       const made = seg(t, 0.08, 0.7), n = made * NB, fold = ease(seg(t, 0.74, 0.95));
-      r.codon.forEach((m, k) => show(m, tmp.set(W - ((k * 0.2125 + made * 1.9) % (2 * W)), 0.5, 0), 0.03));
+      r.codon.forEach((m, k) => show(m, tmp.set(W - ((k * 0.2125 + made * 1.9) % (2 * W)), 0.6, 0), 0.03));
       for (let j = 0; j < NB && j < n; j++) {
         // each amino acid moves down the channel as more are added behind it
         const d = (n - j) * 0.085, e = d - 0.6;
-        const x = e < 0 ? 0 : 0.22 * Math.sin(e * 4.2), y = e < 0 ? 0.3 - d : -0.3 - e * 0.62;
+        const x = e < 0 ? 0 : 0.22 * Math.sin(e * 4.2), y = e < 0 ? 0.3 - d : -0.3 - e * 0.62;   // (it starts 0.3 above the membrane, well inside the ribosome)
         show(r.chain[j], tmp.set(mix(x, blob[j].x, fold), mix(y, blob[j].y, fold), 0), 0.045);
       }
       if (made > 0 && made < 1) r.amino.forEach((m, k) => {
         const f = (n + k / 3) % 1;
-        show(m, tmp.set(mix(0.75 + k * 0.28, 0, f), mix(0.86, 0.36, f), 0), 0.042);
+        show(m, tmp.set(mix(0.75 + k * 0.28, 0, f), mix(1.0, 0.5, f), 0), 0.042);
       });
     };
     return r;

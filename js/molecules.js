@@ -39,7 +39,8 @@ export function moleculeGeometry(name, scale = ANGSTROM) {
 // Sources: 5VB2 and 5VB8 (sodium channel NavAb, shut and open; bacterial), 4CSK (aquaporin-1), 4ZWC and 4PYP (glucose
 // carriers GLUT3 open outwards, GLUT1 open inwards), 3WGV and 2ZXE (sodium-potassium pump with sodium, with potassium),
 // 7WMV and 7SLA (SGLT1, open outwards and inwards), 2RH1 and 3SN6 (the adrenaline receptor at rest, and active with
-// its G protein), 3JBT (one arm of the apoptosome, seen whole along the wheel's axis).
+// its G protein), 3JBT (one arm of the apoptosome, seen whole along the wheel's axis),
+// 3J7R (a ribosome making a protein on the ER membrane, and the channel under it, Sec61).
 const sbuf = await (await fetch('data/slices.bin')).arrayBuffer();
 const sLen = new Uint32Array(sbuf, 0, 1)[0];
 const sHead = JSON.parse(new TextDecoder().decode(new Uint8Array(sbuf, 4, sLen)));
@@ -74,10 +75,11 @@ export function sliceMesh(name, color, perAngstrom) {
         #include <colorspace_fragment>
       }`,
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w * sHead.px * perAngstrom, s.h * sHead.px * perAngstrom), material);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w * (s.px || sHead.px) * perAngstrom, s.h * (s.px || sHead.px) * perAngstrom), material);
   m.userData.state = (t) => { material.uniforms.t.value = t; };
   m.userData.fade = (f) => { material.uniforms.fade.value = f; };
   m.userData.bright = (b) => { material.uniforms.bright.value = b; };   // for a protein shown whole, with no cut face
+  m.userData.lift = s.lift || 0;                        // how far above the membrane's middle the picture's own middle is, in angstroms
   m.userData.tint = material.uniforms.fill.value;       // its colour, which can be changed
   return m;
 }
